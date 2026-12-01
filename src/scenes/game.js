@@ -160,44 +160,45 @@ function create(s) {
     );
 }
 
+// Rettangolo di un solo colore: una piccola immagine ingrandita (scale) invece di una tilesprite. 单色矩形：用一张小图放大，代替 tilesprite。 //
+// Una tilesprite crea una tela grande quanto lei (es. 6120x1080 px) e rallenta l'avvio; l'immagine ingrandita no. tilesprite 会创建一张跟它一样大的画布（比如 6120×1080），开头会卡；放大的图片不会。 //
+function crea_rettangolo(s, immagine, x, y, larghezza, altezza) {
+    let r = PP.assets.image.add(s, immagine, x, y, 0, 0);
+    r.geometry.scale_x = larghezza / r.geometry.display_width;    // display_width all'inizio = larghezza dell'immagine 一开始 display_width = 图片本身的宽 //
+    r.geometry.scale_y = altezza / r.geometry.display_height;
+    return r;
+}
+
+// Il terreno ha un disegno che si ripete: serve la tilesprite. I colori pieni invece usano crea_rettangolo 地面的图案要重复：要用 tilesprite。纯色的东西用 crea_rettangolo //
+function crea_superficie(s, immagine, x, y, larghezza, altezza) {
+    if (immagine == img_terreno) {
+        return PP.assets.tilesprite.add(s, immagine, x, y, larghezza, altezza, 0, 0);
+    } else {
+        return crea_rettangolo(s, immagine, x, y, larghezza, altezza);
+    }
+}
+
 function crea_blocco(s, immagine, colonna, riga, larghezza, altezza) {
-    let blocco = PP.assets.tilesprite.add(
+    let blocco = crea_superficie(
         s,
         immagine,
         colonna * QUADRATO,    
         riga * QUADRATO,        
         larghezza * QUADRATO,   
-        altezza * QUADRATO,    
-        0, 0                    
+        altezza * QUADRATO
     );
     PP.physics.add(s, blocco, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, blocco);
 }
 
 function crea_piattaforma_fissa(s, colonna, riga, larghezza) {
-    let piattaforma = PP.assets.tilesprite.add(
-        s,
-        img_piattaforma,
-        colonna * QUADRATINO,    
-        riga * QUADRATINO,        
-        larghezza * QUADRATINO,   
-        QUADRATINO,               
-        0, 0
-    );
+    let piattaforma = crea_rettangolo(s, img_piattaforma, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, QUADRATINO);
     PP.physics.add(s, piattaforma, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, piattaforma);
 }
 
 function crea_piattaforma_a_tempo(s, colonna, riga, larghezza) {
-    let piattaforma = PP.assets.tilesprite.add(
-        s,
-        img_piattaforma_tempo,      
-        colonna * QUADRATINO,
-        riga * QUADRATINO,
-        larghezza * QUADRATINO,
-        QUADRATINO,
-        0, 0
-    );
+    let piattaforma = crea_rettangolo(s, img_piattaforma_tempo, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, QUADRATINO);
     PP.physics.add(s, piattaforma, PP.physics.type.STATIC);
     // Salviamo il collider: ci servirà per toglierlo quando la piattaforma sparisce 把碰撞保存下来：平台消失时要用它把碰撞去掉 //
     piattaforma.collider = PP.physics.add_collider(s, personaggio, piattaforma);
@@ -311,18 +312,18 @@ function crea_tubo(s, colonna, riga, larghezza) {
     let l = larghezza * QUADRATO;
 
     // Tetto solido: alto 120 - 80 = 40 pixel 实心管顶：高 120 - 80 = 40 像素 //
-    let tetto = PP.assets.tilesprite.add(s, img_tubo, x, y, l, QUADRATO - A_PASSAGGIO, 0, 0);
+    let tetto = crea_rettangolo(s, img_tubo, x, y, l, QUADRATO - A_PASSAGGIO);
     PP.physics.add(s, tetto, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, tetto);
     tubi.push(tetto);   // aggiungi il tetto all'elenco 把管顶放进清单 //
 
     // Passaggio: solo immagine, semitrasparente così si vede il personaggio dentro 通道：只有图片，半透明，才能看到里面的角色 //
-    let dentro = PP.assets.tilesprite.add(s, img_tubo_dentro, x, y + QUADRATO - A_PASSAGGIO, l, A_PASSAGGIO, 0, 0);
+    let dentro = crea_rettangolo(s, img_tubo_dentro, x, y + QUADRATO - A_PASSAGGIO, l, A_PASSAGGIO);
     dentro.visibility.alpha = 0.5;
 }
 
 function crea_ossa(s, colonna, riga, larghezza) {
-    let ossa = PP.assets.tilesprite.add(s, img_ossa, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, 2 * QUADRATINO, 0, 0);
+    let ossa = crea_rettangolo(s, img_ossa, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, 2 * QUADRATINO);
     // DYNAMIC e non STATIC: un oggetto STATIC non si può muovere 用 DYNAMIC 不用 STATIC：STATIC 的东西是动不了的 //
     PP.physics.add(s, ossa, PP.physics.type.DYNAMIC);
     PP.physics.set_immovable(ossa, true);       // il personaggio non lo spinge via 角色推不动它 //
@@ -354,7 +355,7 @@ function aggiorna_ossa(s) {
 }
 
 function crea_casa(s, colonna, riga, larghezza, altezza) {
-    PP.assets.tilesprite.add(s, img_casa, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO, 0, 0);
+    crea_rettangolo(s, img_casa, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO);
 }
 
 // tipo: "verde" (bevibile, toglie vita), "tossica" (uccide subito, non bevibile), "oasi" (bevibile, non fa male) //
@@ -368,57 +369,25 @@ function crea_acqua(s, colonna, riga, larghezza, altezza, tipo) {
         immagine = img_oasi;
     }
 
-    let pozza = PP.assets.tilesprite.add(
-        s,
-        immagine,
-        colonna * QUADRATO,       
-        riga * QUADRATO,          
-        larghezza * QUADRATO,    
-        altezza * QUADRATO,      
-        0, 0
-    );
+    let pozza = crea_rettangolo(s, immagine, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO);
     // Salva il tipo dentro la pozza, così gestisci_pozze sa come comportarsi 把种类存进这块水里，gestisci_pozze 才知道该怎么处理 //
     pozza.tipo = tipo;
     // Nessuna fisica: il personaggio non sta sopra l'acqua, ci entra dentro 不加碰撞：角色不会站在水面上，而是会掉进水里 //
     pozze.push(pozza);
     // Fondo invisibile sotto la pozza: il personaggio si ferma dentro l'acqua e non cade fuori dal mondo 水下面放一块看不见的底：角色停在水里，不会掉出地图 //
-    let fondo = PP.assets.tilesprite.add(
-        s,
-        img_terreno,
-        colonna * QUADRATO,
-        (riga + altezza) * QUADRATO,   // subito sotto l'acqua 紧贴在水的下面 //
-        larghezza * QUADRATO,
-        QUADRATO,
-        0, 0
-    );
+    let fondo = crea_rettangolo(s, img_verde, colonna * QUADRATO, (riga + altezza) * QUADRATO, larghezza * QUADRATO, QUADRATO);   // subito sotto l'acqua 紧贴在水的下面 //
     fondo.visibility.hidden = true;    // non si vede, ma blocca lo stesso 看不见，但照样能挡住角色 //
     PP.physics.add(s, fondo, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, fondo);
 }
 
 function crea_acqua_piccola(s, colonna, riga, larghezza) {
-    let pozza = PP.assets.tilesprite.add(
-        s,
-        img_verde,
-        colonna * QUADRATINO,    
-        riga * QUADRATINO,        
-        larghezza * QUADRATINO,   
-        26,                        
-        0, 0
-    );
+    let pozza = crea_rettangolo(s, img_verde, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, 26);
     pozza.tipo = "verde";   // anche questa è acqua verde 这片也是绿水 //
     pozze.push(pozza);
 
     // Fondo invisibile sotto l'acqua: il personaggio affonda di 26 pixel e poi si ferma 水下面看不见的底：角色沉下 26 像素后停住 //
-    let fondo = PP.assets.tilesprite.add(
-        s,
-        img_terreno,
-        colonna * QUADRATINO,
-        riga * QUADRATINO + 26,     // subito sotto l'acqua 紧贴在水的下面 //
-        larghezza * QUADRATINO,
-        QUADRATINO,
-        0, 0
-    );
+    let fondo = crea_rettangolo(s, img_verde, colonna * QUADRATINO, riga * QUADRATINO + 26, larghezza * QUADRATINO, QUADRATINO);   // subito sotto l'acqua 紧贴在水的下面 //
     fondo.visibility.hidden = true;    // non si vede, ma blocca lo stesso 看不见，但照样能挡住角色 //
     PP.physics.add(s, fondo, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, fondo);
@@ -426,28 +395,12 @@ function crea_acqua_piccola(s, colonna, riga, larghezza) {
 
 // Solo immagine, senza fisica: il personaggio non si ferma sopra (in quadratini) 只有图片、没有物理：角色不会被它挡住（用小格子算） //
 function crea_immagine_piccola(s, immagine, colonna, riga, larghezza, altezza) {
-    PP.assets.tilesprite.add(
-        s,
-        immagine,
-        colonna * QUADRATINO,
-        riga * QUADRATINO,
-        larghezza * QUADRATINO,
-        altezza * QUADRATINO,
-        0, 0
-    );
+    crea_superficie(s, immagine, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, altezza * QUADRATINO);
 }
 
 // Blocco invisibile che ferma il personaggio (in quadratini) 看不见但能挡住角色的方块（用小格子算） //
 function crea_solido_invisibile(s, colonna, riga, larghezza, altezza) {
-    let solido = PP.assets.tilesprite.add(
-        s,
-        img_terreno,
-        colonna * QUADRATINO,
-        riga * QUADRATINO,
-        larghezza * QUADRATINO,
-        altezza * QUADRATINO,
-        0, 0
-    );
+    let solido = crea_rettangolo(s, img_verde, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, altezza * QUADRATINO);
     solido.visibility.hidden = true;
     PP.physics.add(s, solido, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, solido);
