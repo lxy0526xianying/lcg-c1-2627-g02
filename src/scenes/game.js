@@ -27,7 +27,13 @@ let tubi = [];
 const TEMPO_SOPRA = 2000;        // il personaggio può restare sopra 2 secondi 角色能在上面停留 2 秒 //
 const TEMPO_CADUTA = 600;        // la piattaforma sprofonda in 0,6 secondi 平台在 0.6 秒内往下沉 //
 const DISTANZA_CADUTA = 80;      // di quanto scende mentre sprofonda (pixel) 下沉时往下移动多少像素 //
-let piattaforme_a_tempo = [];              // elenco delle piattaforme a tempo 所有限时平台的清单 //                         // elenco dei tetti dei tubi 所有管顶的清单 //
+let piattaforme_a_tempo = [];
+
+// Ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
+const VEL_AFFONDA_OSSA = 100;    // velocità con cui scendono quando ci sei sopra (px/s) 站在上面时往下沉的速度 //
+const VEL_RISALE_OSSA = 30;      // velocità con cui risalgono quando scendi (px/s) 离开后浮回来的速度 //
+const MAX_AFFONDA_OSSA = 100;    // di quanto possono scendere al massimo (px) 最多能沉多深 //
+let ossa_elenco = [];            // elenco di tutte le ossa 所有骨头的清单 //              // elenco delle piattaforme a tempo 所有限时平台的清单 //                         // elenco dei tetti dei tubi 所有管顶的清单 //
 const VEL_CORSA = 300;
 const ATTRITO = 1200;
 
@@ -245,8 +251,40 @@ function crea_tubo(s, colonna, riga, larghezza) {
 
 function crea_ossa(s, colonna, riga, larghezza) {
     let ossa = PP.assets.tilesprite.add(s, img_ossa, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, 2 * QUADRATINO, 0, 0);
-    PP.physics.add(s, ossa, PP.physics.type.STATIC);
+    // DYNAMIC e non STATIC: un oggetto STATIC non si può muovere 用 DYNAMIC 不用 STATIC：STATIC 的东西是动不了的 //
+    PP.physics.add(s, ossa, PP.physics.type.DYNAMIC);
+    PP.physics.set_immovable(ossa, true);       // il personaggio non lo spinge via 角色推不动它 //
+    PP.physics.set_allow_gravity(ossa, false);  // non cade da solo per la gravità 不会自己因为重力掉下去 //
     PP.physics.add_collider(s, personaggio, ossa);
+    ossa.y_iniziale = ossa.geometry.y;          // ricordiamo la posizione di partenza 记住原来的位置 //
+    ossa_elenco.push(ossa);
+}
+
+// Ogni frame: le ossa scendono se ci sei sopra, risalgono se scendi 每一帧：站在上面骨头就下沉，离开就浮回来 //
+function aggiorna_ossa(s) {
+    for (let i = 0; i < ossa_elenco.length; i++) {
+        let ossa = ossa_elenco[i];
+        let y_minima = ossa.y_iniziale;                       // posizione più alta (quella di partenza) 最高位置（原来的位置） //
+        let y_massima = ossa.y_iniziale + MAX_AFFONDA_OSSA;   // posizione più bassa 最低位置 //
+
+        if (sta_sopra(ossa)) {
+            // Il personaggio è sopra: affonda 角色站在上面：下沉 //
+            if (ossa.geometry.y < y_massima) {
+                PP.physics.set_velocity_y(ossa, VEL_AFFONDA_OSSA);
+            } else {
+                PP.physics.set_velocity_y(ossa, 0);
+                ossa.geometry.y = y_massima;
+            }
+        } else {
+            // Nessuno sopra: risale piano fino alla posizione di partenza 上面没人：慢慢浮回原来的位置 //
+            if (ossa.geometry.y > y_minima) {
+                PP.physics.set_velocity_y(ossa, -VEL_RISALE_OSSA);
+            } else {
+                PP.physics.set_velocity_y(ossa, 0);
+                ossa.geometry.y = y_minima;
+            }
+        }
+    }
 }
 
 function crea_casa(s, colonna, riga, larghezza, altezza) {
@@ -357,8 +395,9 @@ function crea_mappa(s) {
     crea_blocco(s, img_terreno,   15,  3,  3,  1);   
     crea_acqua(s,                 22,  5, 16,  1, "verde");   
     crea_blocco(s, img_terreno,   38,  5, 4,  1);
-    crea_acqua(s,                 42,  5,  4,  1, "verde");   
-    crea_blocco(s, img_terreno,   46,  5, 35,  1);
+    // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
+    crea_acqua(s,                 42,  5,  8,  1, "verde");   
+    crea_blocco(s, img_terreno,   50,  5, 31,  1);   // il terreno dopo inizia 4 quadrati più avanti 后面的地面往后挪 4 格 //
     crea_blocco(s, img_terreno,  81,  6,  1,  3);   
     crea_blocco(s, img_terreno,  82,  8,  1,  1);   
     crea_blocco(s, img_terreno,  82,  9,  4,  1);  
@@ -389,7 +428,8 @@ function crea_mappa(s) {
     // Pozza un po' più corta: 8 quadratini, centrata sulla piattaforma 水洼稍微缩短：8 小格，放在平台正中间 //
     crea_acqua_piccola(s, 299, 29,  8);   
 
-    crea_piattaforma_a_tempo(s, 129, 11, 3);
+    // Prima piattaforma che sprofonda: più lunga e più in alto, così il giocatore ha il tempo di capire cosa succede 第一个会下沉的平台：更长、更高，让玩家有时间反应、学会它 //
+    crea_piattaforma_a_tempo(s, 129,  9, 15);
     crea_piattaforma_a_tempo(s, 268, 21, 5);
     crea_piattaforma_a_tempo(s, 288, 23, 4);
     crea_piattaforma_a_tempo(s, 315, 26, 3);
@@ -397,7 +437,8 @@ function crea_mappa(s) {
     crea_piattaforma_a_tempo(s, 333, 18, 4);
     crea_piattaforma_a_tempo(s, 347, 27, 3);
 
-    crea_blocco(s, img_edificio, 76, 0, 51, 4);
+    // Edificio: parte da riga -5 (cioè -600 px, il bordo alto del mondo) così non c'è spazio sopra per saltarci 厂房：从第 -5 行开始（-600 像素，世界的最上边），上面没有空隙，就跳不上去了 //
+    crea_blocco(s, img_edificio, 76, -SPAZIO_SOPRA / QUADRATO, 51, 4 + SPAZIO_SOPRA / QUADRATO);
 
     // Tubo accorciato di un quadrato: la colonna 122 resta libera per salire dal sotterraneo 管子缩短一格：第 122 列空出来，才能从地下爬上来 //
     crea_tubo(s,                   123,  4,  8);      
@@ -732,6 +773,7 @@ function aggiorna_camera(s) {
 }
 
 function update(s) {
+    aggiorna_ossa(s);                  // ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
     aggiorna_piattaforme_a_tempo(s);   // piattaforme che sprofondano e spariscono 会下沉、消失的平台 //
     gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
     cammina(s);
