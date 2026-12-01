@@ -8,7 +8,7 @@ const config = {
     canvas_id: "area_gioco",
     background_color: 0x7EC8F0,
     gravity_value: 2000,
-    debug_mode: true,
+    debug_mode: false,   // true = mostra i riquadri di collisione (più lento); false = gioco normale (più veloce) true 显示碰撞框（更卡）；false 正常游戏（更流畅） //
 };
 
 PP.game.create(config);

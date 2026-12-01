@@ -24,14 +24,14 @@ const A_PASSAGGIO = 2 * QUADRATINO;   // altezza del passaggio dentro il tubo (8
 let tubi = [];
 
 // Piattaforme a tempo 限时平台 //
-const TEMPO_SOPRA = 2000;        // il personaggio può restare sopra 2 secondi 角色能在上面停留 2 秒 //
-const TEMPO_CADUTA = 600;        // la piattaforma sprofonda in 0,6 secondi 平台在 0.6 秒内往下沉 //
-const DISTANZA_CADUTA = 80;      // di quanto scende mentre sprofonda (pixel) 下沉时往下移动多少像素 //
+const TEMPO_SOPRA = 500;         // dopo 0,5 secondi la piattaforma si rompe 踩上去 0.5 秒后平台碎掉 //
+const TEMPO_CADUTA = 700;        // i pezzi rotti cadono per 0,7 secondi, poi spariscono 碎块掉落 0.7 秒，然后消失 //
+const GRAVITA_PEZZI = 1500;      // quanto accelerano i pezzi mentre cadono (px/s²) 碎块往下掉的加速度 //
+const VEL_PEZZI_X = 60;          // velocità con cui i due pezzi si allontanano (px/s) 两块碎片往两边分开的速度 //
 let piattaforme_a_tempo = [];
 
 // Ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
 const VEL_AFFONDA_OSSA = 100;    // velocità con cui scendono quando ci sei sopra (px/s) 站在上面时往下沉的速度 //
-const VEL_RISALE_OSSA = 30;      // velocità con cui risalgono quando scendi (px/s) 离开后浮回来的速度 //
 const MAX_AFFONDA_OSSA = 100;    // di quanto possono scendere al massimo (px) 最多能沉多深 //
 let ossa_elenco = [];            // elenco di tutte le ossa 所有骨头的清单 //              // elenco delle piattaforme a tempo 所有限时平台的清单 //                         // elenco dei tetti dei tubi 所有管顶的清单 //
 const VEL_CORSA = 300;
@@ -83,7 +83,9 @@ let offset_camera_y = 180;
 
 let img_tasto_e;
 let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
-let img_sfondo_inizio;   // sfondo della prima parte del livello 关卡第一段的背景 //
+let img_sfondo_inizio;
+let img_cartello_pericolo;   // cartello di pericolo prima dell'acqua tossica 毒水前面的危险警示牌 //
+let img_cartello_direzione;  // cartello con la freccia prima del tubo 管子前面的箭头指示牌 //   // sfondo della prima parte del livello 关卡第一段的背景 //
 
 // Sfondo 背景 //
 const L_IMG_SFONDO = 2237;               // larghezza dell'immagine nel file (px) 图片文件的宽度（像素） //
@@ -91,11 +93,14 @@ const X_FINE_SFONDO = 72 * QUADRATO;     // lo sfondo finisce prima del tubo (co
 // Ingrandiamo l'immagine finché è larga da 0 fino al tubo (stessa scala in orizzontale e in verticale) 把图片放大到从 0 一直铺到管子（横竖放大一样多，像素不变形） //
 const SCALA_SFONDO = X_FINE_SFONDO / L_IMG_SFONDO;   // circa 3,86 约 3.86 倍 //
 let tasto_e_sprite; 
+let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi il tasto E non si mostra più 第一次喝水后变成 true：之后不再显示 E 键提示 //
 
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
 const X_FINE_SOTTERRANEO   = 122 * QUADRATO;   
 
 function preload(s) {
+    img_cartello_pericolo = PP.assets.image.load(s, "./assets/images/dangersign.png");
+    img_cartello_direzione = PP.assets.image.load(s, "./assets/images/directionsign.png");
     img_sfondo_inizio = PP.assets.image.load(s, "./assets/images/sfondo_inizio.png");
     img_terreno = PP.assets.image.load(s, "./assets/images/testterrano.png");   
     img_verde = PP.assets.image.load_color(s, "0x76B08A", 120, 120);  
@@ -122,8 +127,18 @@ function crea_sfondo(s) {
     // Nessuna parallasse: si muove insieme al livello, come è disegnato in Figma 不做视差：跟关卡一起移动，跟 Figma 里画的位置一致 //
 }
 
+// Cartello decorativo (senza fisica): il personaggio ci passa davanti 装饰用的牌子（没有物理）：角色从它前面走过 //
+// "immagine" dice quale cartello usare, così la stessa funzione va bene per tutti i cartelli "immagine" 决定用哪个牌子，这样一个函数可以放所有的牌子 //
+function crea_cartello(s, immagine, colonna, riga) {
+    PP.assets.image.add(s, immagine, colonna * QUADRATO, riga * QUADRATO, 0, 0);
+}
+
 function create(s) {
     crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
+    // Cartello di pericolo prima della scala che porta all'acqua tossica (prima del personaggio, così sta dietro) 毒水前台阶下面的危险警示牌（在角色之前创建，所以在角色后面） //
+    crea_cartello(s, img_cartello_pericolo, 152, 4);
+    // Cartello con la freccia prima del tubo: indica di andare avanti (abbassandosi) 管子前面的箭头牌：提示往前走（蹲下钻过去） //
+    crea_cartello(s, img_cartello_direzione, 70, 4);
     crea_villager(s, 65, 4);   // davanti alle rovine rosse dello sfondo 放在背景红色废墟的前面 //   
     crea_casa(s, 140, 3, 1, 2);   
     crea_casa(s, 141, 2, 4, 3);   
@@ -186,8 +201,9 @@ function crea_piattaforma_a_tempo(s, colonna, riga, larghezza) {
     PP.physics.add(s, piattaforma, PP.physics.type.STATIC);
     // Salviamo il collider: ci servirà per toglierlo quando la piattaforma sparisce 把碰撞保存下来：平台消失时要用它把碰撞去掉 //
     piattaforma.collider = PP.physics.add_collider(s, personaggio, piattaforma);
-    // Stato: "ferma" (normale), "attesa" (contando 2 s), "sprofonda", "sparita" 状态：正常 / 倒数 2 秒 / 下沉 / 消失 //
+    // Stato: "ferma" (normale), "attesa" (trema per 0,5 s), "rotta" (i pezzi cadono), "sparita" 状态：正常 / 抖动 0.5 秒 / 碎掉（碎块在掉） / 消失 //
     piattaforma.stato = "ferma";
+    piattaforma.x_iniziale = piattaforma.geometry.x;   // posizione di partenza, per farla tremare 原来的位置，抖动时要用 //
     piattaforma.tempo_inizio = 0;   // quando è iniziato lo stato attuale 当前状态开始的时间 //
     piattaforme_a_tempo.push(piattaforma);
 }
@@ -206,6 +222,29 @@ function sta_sopra(piattaforma) {
         && bordo_dx > sinistra && bordo_sx < destra;  // in orizzontale è sopra 横向在平台范围里 //
 }
 
+// La piattaforma si rompe: sparisce e al suo posto appaiono due metà che cadono 平台碎掉：原来的平台消失，换成两半往下掉 //
+function rompi_piattaforma(s, p) {
+    PP.physics.remove_collider_or_overlap(s, p.collider);   // il personaggio non ci sta più sopra 角色不能再站在上面 //
+    p.visibility.hidden = true;
+
+    let meta = p.geometry.display_width / 2;    // larghezza di ogni metà 每一半的宽度 //
+    let altezza = p.geometry.display_height;
+    p.pezzi = [];
+
+    // Due metà: la prima va a sinistra (-1), la seconda a destra (+1) 两半：第一块往左（-1），第二块往右（+1） //
+    let direzioni = [-1, 1];
+    for (let k = 0; k < 2; k++) {
+        // Pivot al centro (0,5): così ruota intorno al suo centro 锚点在中心（0.5）：这样它绕着自己的中心转 //
+        let cx = p.geometry.x + meta * k + meta / 2;
+        let cy = p.geometry.y + altezza / 2;
+        let pezzo = PP.assets.tilesprite.add(s, img_piattaforma_tempo, cx, cy, meta, altezza, 0.5, 0.5);
+        pezzo.x0 = cx;
+        pezzo.y0 = cy;
+        pezzo.direzione = direzioni[k];
+        p.pezzi.push(pezzo);
+    }
+}
+
 // Ogni frame aggiorna tutte le piattaforme a tempo 每一帧更新所有限时平台 //
 function aggiorna_piattaforme_a_tempo(s) {
     let adesso = PP.timers.get_time(s);
@@ -221,25 +260,35 @@ function aggiorna_piattaforme_a_tempo(s) {
                 p.tempo_inizio = adesso;
             }
         } else if (p.stato == "attesa") {
-            // Dopo 2 secondi cede: togliamo subito la collisione, il personaggio cade 2 秒后塌掉：马上去掉碰撞，角色掉下去 //
+            // Trema a destra e sinistra di 2 pixel: avvisa che si sta per rompere 左右抖 2 像素：提醒它快碎了 //
+            if (Math.floor(passato / 50) % 2 == 0) {
+                p.geometry.x = p.x_iniziale + 2;
+            } else {
+                p.geometry.x = p.x_iniziale - 2;
+            }
+            // Dopo 0,5 secondi si rompe 0.5 秒后碎掉 //
             if (passato > TEMPO_SOPRA) {
-                PP.physics.remove_collider_or_overlap(s, p.collider);
-                p.y_iniziale = p.geometry.y;   // ricordiamo da dove parte 记住它原来的位置 //
-                p.stato = "sprofonda";
+                p.geometry.x = p.x_iniziale;
+                rompi_piattaforma(s, p);
+                p.stato = "rotta";
                 p.tempo_inizio = adesso;
             }
-        } else if (p.stato == "sprofonda") {
-            // Sprofonda: scende piano e diventa trasparente (niente lampeggio) 下沉：慢慢往下移，同时变透明（不闪烁） //
-            let avanzamento = passato / TEMPO_CADUTA;   // da 0 (inizio) a 1 (fine) 从 0（开始）到 1（结束） //
-            if (avanzamento > 1) {
-                avanzamento = 1;
+        } else if (p.stato == "rotta") {
+            // I due pezzi cadono sempre più veloci, si allontanano, ruotano e diventano trasparenti 两块碎片越掉越快、往两边分开、旋转、变透明 //
+            let secondi = passato / 1000;
+            for (let k = 0; k < p.pezzi.length; k++) {
+                let pezzo = p.pezzi[k];
+                pezzo.geometry.x = pezzo.x0 + pezzo.direzione * VEL_PEZZI_X * secondi;
+                pezzo.geometry.y = pezzo.y0 + 0.5 * GRAVITA_PEZZI * secondi * secondi;   // caduta con accelerazione 加速下落 //
+                pezzo.geometry.angle = pezzo.direzione * 90 * secondi;                    // ruota 旋转 //
+                pezzo.visibility.alpha = Math.max(0, 1 - passato / TEMPO_CADUTA);
             }
-            p.geometry.y = p.y_iniziale + DISTANZA_CADUTA * avanzamento;
-            p.visibility.alpha = 1 - avanzamento;
-
-            // Finito di sprofondare: nascosta per sempre 沉完了：永远隐藏 //
-            if (avanzamento == 1) {
-                p.visibility.hidden = true;
+            // Finito: togliamo i pezzi dal gioco 结束：把碎块从游戏里删掉 //
+            if (passato > TEMPO_CADUTA) {
+                for (let k = 0; k < p.pezzi.length; k++) {
+                    PP.assets.destroy(p.pezzi[k]);
+                }
+                p.pezzi = [];
                 p.stato = "sparita";
             }
         }
@@ -287,7 +336,6 @@ function crea_ossa(s, colonna, riga, larghezza) {
 function aggiorna_ossa(s) {
     for (let i = 0; i < ossa_elenco.length; i++) {
         let ossa = ossa_elenco[i];
-        let y_minima = ossa.y_iniziale;                       // posizione più alta (quella di partenza) 最高位置（原来的位置） //
         let y_massima = ossa.y_iniziale + MAX_AFFONDA_OSSA;   // posizione più bassa 最低位置 //
 
         if (sta_sopra(ossa)) {
@@ -299,13 +347,8 @@ function aggiorna_ossa(s) {
                 ossa.geometry.y = y_massima;
             }
         } else {
-            // Nessuno sopra: risale piano fino alla posizione di partenza 上面没人：慢慢浮回原来的位置 //
-            if (ossa.geometry.y > y_minima) {
-                PP.physics.set_velocity_y(ossa, -VEL_RISALE_OSSA);
-            } else {
-                PP.physics.set_velocity_y(ossa, 0);
-                ossa.geometry.y = y_minima;
-            }
+            // Nessuno sopra: si ferma dove si trova, non risale più 上面没人：停在原地，不再浮回来 //
+            PP.physics.set_velocity_y(ossa, 0);
         }
     }
 }
@@ -415,7 +458,8 @@ function crea_mappa(s) {
     crea_acqua(s,                  8,  5,  2,  1, "verde");   
     crea_blocco(s, img_terreno,   10,  5, 12,  1);   
     crea_blocco(s, img_terreno,   13,  4,  6,  1);   
-    crea_blocco(s, img_terreno,   15,  3,  3,  1);   
+    // Cima della scala alta 3 quadrati (360 px sopra il gradino): con un salto solo (~250 px) non ci si arriva, serve il doppio salto 台阶顶部高 3 格（比下面的台阶高 360 像素）：跳一次（约 250 像素）上不去，必须二段跳 //
+    crea_blocco(s, img_terreno,   15,  1,  3,  3);   
     crea_acqua(s,                 22,  5, 16,  1, "verde");   
     crea_blocco(s, img_terreno,   38,  5, 4,  1);
     // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
@@ -451,8 +495,10 @@ function crea_mappa(s) {
     // Pozza un po' più corta: 8 quadratini, centrata sulla piattaforma 水洼稍微缩短：8 小格，放在平台正中间 //
     crea_acqua_piccola(s, 299, 29,  8);   
 
-    // Prima piattaforma che sprofonda: più lunga e più in alto, così il giocatore ha il tempo di capire cosa succede 第一个会下沉的平台：更长、更高，让玩家有时间反应、学会它 //
-    crea_piattaforma_a_tempo(s, 129,  8, 15);
+    // Prima piattaforma che si rompe: divisa in 3 pezzi, ognuno si rompe da solo. Mentre sei sul secondo vedi rompersi il primo e capisci 第一组会碎的平台：拆成 3 块，每块各自碎。站在第二块上时能看到第一块碎掉，玩家就明白了 //
+    crea_piattaforma_a_tempo(s, 129,  8, 5);
+    crea_piattaforma_a_tempo(s, 135,  8, 5);
+    crea_piattaforma_a_tempo(s, 141,  8, 5);
     crea_piattaforma_a_tempo(s, 268, 21, 5);
     crea_piattaforma_a_tempo(s, 288, 23, 4);
     crea_piattaforma_a_tempo(s, 315, 26, 3);
@@ -673,13 +719,17 @@ function gestisci_pozze(s) {
                 // Il tasto E appare sopra la testa del personaggio E 图标出现在角色头顶 //
                 tasto_e_sprite.geometry.x = pers_x;
                 tasto_e_sprite.geometry.y = pers_y - a_attuale / 2 - 40;
-                tasto_e_sprite.visibility.hidden = false;    // mostra 显示
+                // Il suggerimento appare solo finché il giocatore non ha mai bevuto (tutorial) 只在玩家还没喝过水的时候显示提示（相当于教学） //
+                if (!ha_gia_bevuto) {
+                    tasto_e_sprite.visibility.hidden = false;    // mostra 显示
+                }
             }
 
             // Se il giocatore preme "E", ricarica l'acqua e nasconde subito il tasto
             if (PP.interactive.kb.is_key_just_down(s, TASTO_E) && acqua < ACQUA_MAX) {
                 acqua = ACQUA_MAX;
                 aggiorna_barra_acqua();
+                ha_gia_bevuto = true;   // ha imparato a bere: il suggerimento non serve più 学会喝水了：以后不再需要提示 //
                 // Solo l'acqua verde toglie mezza vita; l'oasi no 只有绿水喝了扣半条命，绿洲水不扣 //
                 if (pozza.tipo == "verde") {
                     vite = Math.max(0, vite - 0.5);   // senza scendere sotto 0 最少扣到 0 //
