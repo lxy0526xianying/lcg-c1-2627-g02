@@ -93,7 +93,8 @@ function preload(s) {
     img_verde = PP.assets.image.load_color(s, "0x76B08A", 120, 120);  
     img_piattaforma = PP.assets.image.load_color(s, "0xE36BD6", 120, 40);
     img_piattaforma_tempo = PP.assets.image.load_color(s, "0x9C60F6", 40, 40);
-    img_villager = PP.assets.image.load(s, "./assets/images/npc1.png");  
+    // Spritesheet del villager: 2 fotogrammi da 120x120 村民的精灵图：2 帧，每帧 120×120 //
+    img_villager = PP.assets.sprite.load_spritesheet(s, "./assets/images/NPC.png", 120, 120);
     img_tubo = PP.assets.image.load_color(s, "0x8EAB4E", 120, 120);
     img_tubo_dentro = PP.assets.image.load_color(s, "0x5E7A33", 120, 120);   // interno del tubo, più scuro 管子里面，颜色深一点 //
     img_edificio = PP.assets.image.load_color(s, "0x968C8C", 120, 120);
@@ -229,7 +230,11 @@ function aggiorna_piattaforme_a_tempo(s) {
 }
 
 function crea_villager(s, colonna, riga) {
-    PP.assets.image.add(s, img_villager, colonna * QUADRATO, riga * QUADRATO, 0, 0);
+    // Sprite invece di immagine, così può animarsi 用精灵代替图片，才能动 //
+    let villager = PP.assets.sprite.add(s, img_villager, colonna * QUADRATO, riga * QUADRATO, 0, 0);
+    // Animazione "fermo": fotogrammi 0 e 1, 2 al secondo, ripetuta all'infinito (-1) 待机动画：第 0、1 帧，每秒 2 帧，无限循环（-1） //
+    PP.assets.sprite.animation_add(villager, "fermo", 0, 1, 2, -1);
+    PP.assets.sprite.animation_play(villager, "fermo");
 }
 
 // Tubo: sopra un tetto solido, sotto un passaggio basso 管子：上面是实心的管顶，下面是矮通道 //
