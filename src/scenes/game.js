@@ -82,12 +82,14 @@ let pozza_attuale = null;
 let offset_camera_y = 180;
 
 let img_tasto_e;
-let img_tubo_dentro;
+let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
 let img_sfondo_inizio;   // sfondo della prima parte del livello 关卡第一段的背景 //
 
 // Sfondo 背景 //
-const SCALA_SFONDO = Y_TERRENO / 192;   // l'immagine è alta 192 px: la ingrandiamo fino al terreno (600 px) 图片高 192 像素：放大到地面的高度（600 像素） //
-const PARALLASSE_SFONDO = 0.1;          // lo sfondo si muove al 10% della velocità della camera (effetto profondità) 背景只跟着镜头移动 10%（远景效果） //   // colore dell'interno del tubo 管子里面的颜色 //
+const L_IMG_SFONDO = 2237;               // larghezza dell'immagine nel file (px) 图片文件的宽度（像素） //
+const X_FINE_SFONDO = 72 * QUADRATO;     // lo sfondo finisce prima del tubo (colonna 72) 背景在管子前面结束（第 72 列） //
+// Ingrandiamo l'immagine finché è larga da 0 fino al tubo (stessa scala in orizzontale e in verticale) 把图片放大到从 0 一直铺到管子（横竖放大一样多，像素不变形） //
+const SCALA_SFONDO = X_FINE_SFONDO / L_IMG_SFONDO;   // circa 3,86 约 3.86 倍 //
 let tasto_e_sprite; 
 
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
@@ -113,16 +115,16 @@ function preload(s) {
 
 // Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
 function crea_sfondo(s) {
-    // Pivot (0, 1) = angolo in basso a sinistra, appoggiato sulla linea del terreno 锚点 (0, 1) = 左下角，放在地面那条线上 //
+    // Pivot (0, 1) = angolo in basso a sinistra, appoggiato sulla linea del terreno: così il terreno non copre il disegno 锚点 (0, 1) = 左下角，贴在地面那条线上：这样地面就不会挡住画 //
     let sfondo = PP.assets.image.add(s, img_sfondo_inizio, 0, Y_TERRENO, 0, 1);
     sfondo.geometry.scale_x = SCALA_SFONDO;
     sfondo.geometry.scale_y = SCALA_SFONDO;
-    sfondo.tile_geometry.scroll_factor_x = PARALLASSE_SFONDO;   // scorre più lento: sembra lontano 移动得更慢：看起来很远 //
+    // Nessuna parallasse: si muove insieme al livello, come è disegnato in Figma 不做视差：跟关卡一起移动，跟 Figma 里画的位置一致 //
 }
 
 function create(s) {
     crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
-    crea_villager(s, 64, 4);   
+    crea_villager(s, 65, 4);   // davanti alle rovine rosse dello sfondo 放在背景红色废墟的前面 //   
     crea_casa(s, 140, 3, 1, 2);   
     crea_casa(s, 141, 2, 4, 3);   
     crea_personaggio(s);
@@ -450,7 +452,7 @@ function crea_mappa(s) {
     crea_acqua_piccola(s, 299, 29,  8);   
 
     // Prima piattaforma che sprofonda: più lunga e più in alto, così il giocatore ha il tempo di capire cosa succede 第一个会下沉的平台：更长、更高，让玩家有时间反应、学会它 //
-    crea_piattaforma_a_tempo(s, 129,  9, 15);
+    crea_piattaforma_a_tempo(s, 129,  8, 15);
     crea_piattaforma_a_tempo(s, 268, 21, 5);
     crea_piattaforma_a_tempo(s, 288, 23, 4);
     crea_piattaforma_a_tempo(s, 315, 26, 3);
