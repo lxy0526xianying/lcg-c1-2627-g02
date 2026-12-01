@@ -82,13 +82,19 @@ let pozza_attuale = null;
 let offset_camera_y = 180;
 
 let img_tasto_e;
-let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
+let img_tubo_dentro;
+let img_sfondo_inizio;   // sfondo della prima parte del livello 关卡第一段的背景 //
+
+// Sfondo 背景 //
+const SCALA_SFONDO = Y_TERRENO / 192;   // l'immagine è alta 192 px: la ingrandiamo fino al terreno (600 px) 图片高 192 像素：放大到地面的高度（600 像素） //
+const PARALLASSE_SFONDO = 0.1;          // lo sfondo si muove al 10% della velocità della camera (effetto profondità) 背景只跟着镜头移动 10%（远景效果） //   // colore dell'interno del tubo 管子里面的颜色 //
 let tasto_e_sprite; 
 
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
 const X_FINE_SOTTERRANEO   = 122 * QUADRATO;   
 
 function preload(s) {
+    img_sfondo_inizio = PP.assets.image.load(s, "./assets/images/sfondo_inizio.png");
     img_terreno = PP.assets.image.load(s, "./assets/images/testterrano.png");   
     img_verde = PP.assets.image.load_color(s, "0x76B08A", 120, 120);  
     img_piattaforma = PP.assets.image.load_color(s, "0xE36BD6", 120, 40);
@@ -105,7 +111,17 @@ function preload(s) {
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
 }
 
+// Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
+function crea_sfondo(s) {
+    // Pivot (0, 1) = angolo in basso a sinistra, appoggiato sulla linea del terreno 锚点 (0, 1) = 左下角，放在地面那条线上 //
+    let sfondo = PP.assets.image.add(s, img_sfondo_inizio, 0, Y_TERRENO, 0, 1);
+    sfondo.geometry.scale_x = SCALA_SFONDO;
+    sfondo.geometry.scale_y = SCALA_SFONDO;
+    sfondo.tile_geometry.scroll_factor_x = PARALLASSE_SFONDO;   // scorre più lento: sembra lontano 移动得更慢：看起来很远 //
+}
+
 function create(s) {
+    crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
     crea_villager(s, 64, 4);   
     crea_casa(s, 140, 3, 1, 2);   
     crea_casa(s, 141, 2, 4, 3);   
