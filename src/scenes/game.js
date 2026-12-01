@@ -668,6 +668,39 @@ function gestisci_pozze(s) {
     }
 }
 
+//  Gestione della caduta nel vuoto solo nel tratto centrale del sotterraneo ===
+function gestisci_caduta_vuoto(s) {
+    let x = personaggio.geometry.x;
+    let y = personaggio.geometry.y;
+
+    // Tratto esatto nel sotterraneo: dalla fine delle scale a sinistra (10320 px) all'inizio di quelle a destra (14040 px)
+    let X_INIZIO_VUOTO = 10320;
+    let X_FINE_VUOTO = 14040;
+
+    if (x > X_INIZIO_VUOTO && x < X_FINE_VUOTO) {
+        // Disattiva i confini del mondo inferiori solo in questo tratto per permettere la caduta
+        PP.physics.set_collide_world_bounds(personaggio, false);
+
+        // Se il personaggio cade troppo in basso rispetto alle piattaforme
+        if (y > 1400) {
+            if (vite > 0) {
+                vite = Math.max(0, vite - 1);   // Perde una vita (o regola come preferisci)
+                aggiorna_barra_vita(); 
+                console.log("Sei caduto nel vuoto nel sotterraneo! Vite rimaste: " + vite);
+            }
+
+            // Riporta il personaggio all'inizio sicuro del tratto sotterraneo
+            personaggio.geometry.x = X_INIZIO_VUOTO - 100;
+            personaggio.geometry.y = 800; 
+            PP.physics.set_velocity_y(personaggio, 0);
+            PP.physics.set_velocity_x(personaggio, 0);
+        }
+    } else {
+        // Fuori da questo tratto specifico, riattiva normalmente i confini del mondo
+        PP.physics.set_collide_world_bounds(personaggio, true);
+    }
+}
+
 function crea_camera(s) {
     PP.physics.set_world_bounds(s, 0, -SPAZIO_SOPRA, L_LIVELLO, A_LIVELLO + SPAZIO_SOPRA);
     PP.camera.set_bounds(s, 0, 0, L_LIVELLO, A_LIVELLO);
@@ -704,6 +737,7 @@ function update(s) {
     cammina(s);
     salta(s);
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
+    gestisci_caduta_vuoto(s);
     aggiorna_camera(s); 
 }
 
