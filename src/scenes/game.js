@@ -464,9 +464,10 @@ function crea_mappa(s) {
     crea_acqua_piccola(s, 299, 29,  8);   
 
     // Prima piattaforma che si rompe: divisa in 3 pezzi, ognuno si rompe da solo. Mentre sei sul secondo vedi rompersi il primo e capisci 第一组会碎的平台：拆成 3 块，每块各自碎。站在第二块上时能看到第一块碎掉，玩家就明白了 //
-    crea_piattaforma_a_tempo(s, 129,  8, 5);
-    crea_piattaforma_a_tempo(s, 135,  8, 5);
-    crea_piattaforma_a_tempo(s, 141,  8, 5);
+    // Sfalsate in altezza (basso, alto, basso): il giocatore deve saltare dall'una all'altra 高低错开（低、高、低）：玩家要从一块跳到下一块 //
+    crea_piattaforma_a_tempo(s, 129,  9, 5);   // bassa: 240 px sopra il terreno, un salto basta 低：离地 240 像素，跳一次就够 //
+    crea_piattaforma_a_tempo(s, 135,  6, 5);   // alta: 120 px più su della prima 高：比第一块高 120 像素 //
+    crea_piattaforma_a_tempo(s, 141,  9, 5);   // di nuovo bassa: si scende 又变低：往下跳 //
     crea_piattaforma_a_tempo(s, 268, 21, 5);
     crea_piattaforma_a_tempo(s, 288, 23, 4);
     crea_piattaforma_a_tempo(s, 315, 26, 3);
