@@ -93,6 +93,9 @@ const X_FINE_SFONDO = 72 * QUADRATO;     // lo sfondo finisce prima del tubo (co
 // Ingrandiamo l'immagine finché è larga da 0 fino al tubo (stessa scala in orizzontale e in verticale) 把图片放大到从 0 一直铺到管子（横竖放大一样多，像素不变形） //
 const SCALA_SFONDO = X_FINE_SFONDO / L_IMG_SFONDO;   // circa 3,86 约 3.86 倍 //
 let tasto_e_sprite; 
+let img_casa_npc;   // casa del villager (disegno 96x96) 村民的房子（96×96 的小图） //
+const SCALA_PIXEL = QUADRATO / 32;   // 120 / 32 = 3,75: stessa grandezza dei pixel del villager 和村民一样大的像素块 //
+const COLONNA_VILLAGER = 63;   // colonna del villager: la casa si sposta insieme a lui 村民所在的列：房子跟着他一起移动 //
 let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi il tasto E non si mostra più 第一次喝水后变成 true：之后不再显示 E 键提示 //
 
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
@@ -116,6 +119,7 @@ function preload(s) {
     img_casa = PP.assets.image.load_color(s, "0xE36BD6", 120, 120);  
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
+    img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
 }
 
 // Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
@@ -139,7 +143,8 @@ function create(s) {
     crea_cartello(s, img_cartello_pericolo, 152, 4);
     // Cartello con la freccia prima del tubo: indica di andare avanti (abbassandosi) 管子前面的箭头牌：提示往前走（蹲下钻过去） //
     crea_cartello(s, img_cartello_direzione, 70, 4);
-    crea_villager(s, 65, 4);   // davanti alle rovine rosse dello sfondo 放在背景红色废墟的前面 //   
+    crea_casa_npc(s, COLONNA_VILLAGER);   // prima del villager, così la casa sta dietro di lui 在村民之前创建，房子就在他后面 //
+    crea_villager(s, COLONNA_VILLAGER, 4);   // davanti al muro chiaro della casa 站在房子浅色的墙前面 //   
     crea_casa(s, 140, 3, 1, 2);   
     crea_casa(s, 141, 2, 4, 3);   
     crea_personaggio(s);
@@ -295,6 +300,16 @@ function aggiorna_piattaforme_a_tempo(s) {
         }
         // Stato "sparita": non succede più niente, la piattaforma non ricompare 状态 "sparita"：什么都不做，平台不会再出现 //
     }
+}
+
+// Casa del villager: piccola nel file (96x96), ingrandita qui come il villager (x3,75 = 360x360, cioè 3x3 quadrati) 村民的房子：文件里是小图（96×96），在这里和村民一样放大（×3.75 = 360×360，也就是 3×3 格） //
+function crea_casa_npc(s, colonna_villager) {
+    // Nel disegno il villager sta 40 pixel dal bordo sinistro della casa: 40 x 3,75 = 150 在画里村民离房子左边 40 像素：40 × 3.75 = 150 //
+    let x = colonna_villager * QUADRATO - 40 * SCALA_PIXEL;
+    // Pivot (0, 1) = angolo in basso a sinistra, appoggiato sul terreno 锚点 (0, 1) = 左下角，贴在地面上 //
+    let casa = PP.assets.image.add(s, img_casa_npc, x, Y_TERRENO, 0, 1);
+    casa.geometry.scale_x = SCALA_PIXEL;
+    casa.geometry.scale_y = SCALA_PIXEL;
 }
 
 function crea_villager(s, colonna, riga) {
