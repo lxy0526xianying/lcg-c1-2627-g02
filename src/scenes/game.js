@@ -33,7 +33,19 @@ let piattaforme_a_tempo = [];
 // Ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
 const VEL_AFFONDA_OSSA = 100;    // velocità con cui scendono quando ci sei sopra (px/s) 站在上面时往下沉的速度 //
 const MAX_AFFONDA_OSSA = 100;    // di quanto possono scendere al massimo (px) 最多能沉多深 //
-let ossa_elenco = [];            // elenco di tutte le ossa 所有骨头的清单 //              // elenco delle piattaforme a tempo 所有限时平台的清单 //                         // elenco dei tetti dei tubi 所有管顶的清单 //
+let ossa_elenco = [];
+
+// Punti di ripartenza (checkpoint) 复活点 //
+// attiva_da: il punto vale per le morti che avvengono dopo questa x 死在这个 x 后面，就用这个复活点 //
+// x, y: dove riappare il personaggio (centro del personaggio, appoggiato su un terreno sicuro) 复活的位置（角色中心，站在安全的地面上） //
+const PUNTI_RIPARTENZA = [
+    { attiva_da: 0,     x: 180,   y: 540  },   // inizio del livello 关卡开头 //
+    { attiva_da: 2400,  x: 2580,  y: 540  },   // dopo la scala, prima della prima pozza lunga 台阶后面、第一个长水坑前 //
+    { attiva_da: 4560,  x: 4980,  y: 540  },   // prima delle piattaforme che si rompono 会碎的平台前 //
+    { attiva_da: 9720,  x: 10220, y: 1020 },   // inizio del sotterraneo 地下开头 //
+    { attiva_da: 18720, x: 19440, y: 300  }    // prima dell'acqua tossica, sul gradino più alto 毒水前，最高的台阶上 //
+];
+            // elenco di tutte le ossa 所有骨头的清单 //              // elenco delle piattaforme a tempo 所有限时平台的清单 //                         // elenco dei tetti dei tubi 所有管顶的清单 //
 const VEL_CORSA = 300;
 const ATTRITO = 1200;
 
@@ -101,6 +113,29 @@ let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
 const X_FINE_SOTTERRANEO   = 122 * QUADRATO;   
 
+// Dialogo con il villager 和村民的对话 //
+const ZOOM_DIALOGO = 1.4;          // quanto si avvicina la camera durante il dialogo 对话时镜头拉近多少 //
+const CENTRO_X = 1280 / 2;         // centro dello schermo 屏幕中心 //
+const CENTRO_Y = 720 / 2;
+const SCALA_RITRATTO = 3;          // il ritratto 106x126 diventa 318x378 半身像 106×126 放大成 318×378 //
+const DISTANZA_DIALOGO = 180;      // quanto deve essere vicino il personaggio al villager 角色要离村民多近才能对话 //
+const NOME_VILLAGER = "Villager";
+// Testo provvisorio: ogni elemento è una frase, "\n" va a capo 临时文字：每一项是一句话，"\n" 是换行 //
+const FRASI_VILLAGER = [
+    "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
+    "Ut enim ad minim veniam, quis nostrud\nexercitation ullamco laboris nisi ut\naliquip ex ea commodo consequat.",
+    "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
+];
+let img_ritratto;
+let villager_npc;                  // lo sprite del villager 村民的精灵 //
+let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了 //
+let frase_attuale = 0;             // quale frase si sta leggendo 正在读第几句 //
+let tasto_e_npc;                   // tasto E sopra la testa quando si è vicini al villager 靠近村民时头上的 E 键 //
+let elementi_dialogo = [];         // tutti i pezzi del riquadro, per mostrarli/nasconderli insieme 对话框的所有部件，一起显示/隐藏 //
+let testo_dialogo;                 // il testo che cambia 会变的文字 //
+let freccia_dialogo;               // la freccetta che lampeggia 闪烁的小箭头 //
+let offset_camera_x = -ANTICIPO_CAMERA;
+
 function preload(s) {
     img_cartello_pericolo = PP.assets.image.load(s, "./assets/images/dangersign.png");
     img_cartello_direzione = PP.assets.image.load(s, "./assets/images/directionsign.png");
@@ -120,6 +155,7 @@ function preload(s) {
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
+    img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");   // ritratto del villager per il dialogo (106x126) 对话框里的村民半身像（106×126） //
 }
 
 // Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
@@ -156,6 +192,11 @@ function create(s) {
     // Creazione pulita dello sprite nascosto fuori dallo schermo
     tasto_e_sprite = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
     tasto_e_sprite.visibility.hidden = true;     // nascondi 隐藏
+
+    // Tasto E per parlare con il villager (separato da quello dell'acqua) 和村民对话用的 E 键（和喝水的分开） //
+    tasto_e_npc = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
+    tasto_e_npc.visibility.hidden = true;
+    crea_dialogo(s);   // per ultimo, così sta sopra a tutto 最后创建，这样在所有东西上面 //
 
     PP.timers.add_timer(
         s,
@@ -315,6 +356,7 @@ function crea_casa_npc(s, colonna_villager) {
 function crea_villager(s, colonna, riga) {
     // Sprite invece di immagine, così può animarsi 用精灵代替图片，才能动 //
     let villager = PP.assets.sprite.add(s, img_villager, colonna * QUADRATO, riga * QUADRATO, 0, 0);
+    villager_npc = villager;   // lo ricordiamo per sapere dove si trova 记下来，才知道村民在哪 //
     // Animazione "fermo": fotogrammi 0 e 1, 2 al secondo, ripetuta all'infinito (-1) 待机动画：第 0、1 帧，每秒 2 帧，无限循环（-1） //
     PP.assets.sprite.animation_add(villager, "fermo", 0, 1, 2, -1);
     PP.assets.sprite.animation_play(villager, "fermo");
@@ -433,6 +475,8 @@ function crea_mappa(s) {
     // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
     crea_acqua(s,                 42,  5,  8,  1, "verde");   
     crea_blocco(s, img_terreno,   50,  5, 31,  1);   // il terreno dopo inizia 4 quadrati più avanti 后面的地面往后挪 4 格 //
+    // Terreno solo da vedere (senza fisica) sotto la casa del villager: con lo zoom del dialogo non si vede il vuoto azzurro 村民房子下面只用来看的地面（没有碰撞）：对话放大镜头时就不会露出下面的蓝色 //
+    crea_superficie(s, img_terreno, 50 * QUADRATO, 6 * QUADRATO, 20 * QUADRATO, 2 * QUADRATO);
     crea_blocco(s, img_terreno,  81,  6,  1,  3);   
     crea_blocco(s, img_terreno,  82,  8,  1,  1);   
     crea_blocco(s, img_terreno,  82,  9,  4,  1);  
@@ -549,6 +593,9 @@ function aggiorna_barra_vita() {
 }
 
 function consuma_acqua(s) {
+    if (stato_dialogo == "aperto") {
+        return;   // mentre si parla l'acqua non scende 对话时水不减少 //
+    }
     if (acqua > 0) {
         acqua -= 1;
     }
@@ -726,12 +773,8 @@ function gestisci_pozze(s) {
             }
 
             if (pozza.tipo == "tossica") {
-                // Acqua tossica: appena la tocchi perdi tutte le vite 毒水：一碰到就失去所有的命 //
-                if (vite > 0) {
-                    vite = 0;
-                    aggiorna_barra_vita();
-                    console.log("Sei caduto nell'acqua tossica! Vite rimaste: 0");
-                }
+                // Acqua tossica: perdi una vita e torni al punto di ripartenza prima dell'acqua 毒水：掉一条命，回到毒水前的复活点 //
+                ripartenza(s, "Sei caduto nell'acqua tossica!");
             } else if (pozza.tipo == "verde") {
                 // Acqua verde: una vita ogni 1,5 secondi 绿水：每 1.5 秒扣一条命 //
                 if (vite > 0 && (tempo_corrente - tempo_ultimo_danno > 1500)) {
@@ -751,6 +794,54 @@ function gestisci_pozze(s) {
     }
 }
 
+// Trova il punto di ripartenza giusto: l'ultimo che sta prima del punto in cui il personaggio è morto 找到合适的复活点：死掉的位置前面、最近的那一个 //
+function trova_punto_ripartenza(x) {
+    let scelto = PUNTI_RIPARTENZA[0];
+    for (let i = 0; i < PUNTI_RIPARTENZA.length; i++) {
+        if (x > PUNTI_RIPARTENZA[i].attiva_da) {
+            scelto = PUNTI_RIPARTENZA[i];   // l'elenco è in ordine, quindi alla fine resta il più vicino 清单是按顺序排的，最后留下的就是最近的 //
+        }
+    }
+    return scelto;
+}
+
+// Il personaggio perde una vita e riappare all'ultimo punto di ripartenza 角色掉一条命，回到最后的复活点 //
+function ripartenza(s, motivo) {
+    vite = Math.max(0, vite - 1);
+    aggiorna_barra_vita();
+    console.log(motivo + " Vite rimaste: " + vite);
+    riporta_al_punto(s);
+}
+
+// Quando le vite finiscono: vite e acqua tornano piene e si riparte dall'ultimo punto 血掉光时：血和水都回满，从最近的复活点重新开始 //
+function morte(s) {
+    console.log("Hai finito le vite! Ricominci dal punto di ripartenza.");
+    vite = VITE_MAX;
+    aggiorna_barra_vita();
+    acqua = ACQUA_MAX;
+    aggiorna_barra_acqua();
+    tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
+    riporta_al_punto(s);
+}
+
+// Sposta il personaggio sull'ultimo punto di ripartenza (senza togliere vite) 把角色送回最近的复活点（不扣命） //
+function riporta_al_punto(s) {
+    let punto = trova_punto_ripartenza(personaggio.geometry.x);   // in base a dove è morto 根据死掉的位置 //
+    if (accovacciato) {
+        alzati();   // riappare in piedi 复活时是站着的 //
+    }
+    personaggio.geometry.x = punto.x;
+    personaggio.geometry.y = punto.y;
+    PP.physics.set_velocity_x(personaggio, 0);
+    PP.physics.set_velocity_y(personaggio, 0);
+
+    // Le ossa tornano alla posizione di partenza, così si può riprovare 骨头回到原来的位置，玩家可以再试一次 //
+    for (let i = 0; i < ossa_elenco.length; i++) {
+        PP.physics.set_velocity_y(ossa_elenco[i], 0);
+        ossa_elenco[i].geometry.y = ossa_elenco[i].y_iniziale;
+    }
+}
+
 //  Gestione della caduta nel vuoto solo nel tratto centrale del sotterraneo ===
 function gestisci_caduta_vuoto(s) {
     let x = personaggio.geometry.x;
@@ -766,17 +857,8 @@ function gestisci_caduta_vuoto(s) {
 
         // Se il personaggio cade troppo in basso rispetto alle piattaforme
         if (y > 1400) {
-            if (vite > 0) {
-                vite = Math.max(0, vite - 1);   // Perde una vita (o regola come preferisci)
-                aggiorna_barra_vita(); 
-                console.log("Sei caduto nel vuoto nel sotterraneo! Vite rimaste: " + vite);
-            }
-
-            // Riporta il personaggio all'inizio sicuro del tratto sotterraneo
-            personaggio.geometry.x = X_INIZIO_VUOTO - 100;
-            personaggio.geometry.y = 800; 
-            PP.physics.set_velocity_y(personaggio, 0);
-            PP.physics.set_velocity_x(personaggio, 0);
+            // Perde una vita e torna all'ultimo punto di ripartenza 掉一条命，回到最后的复活点 //
+            ripartenza(s, "Sei caduto nel vuoto nel sotterraneo!");
         }
     } else {
         // Fuori da questo tratto specifico, riattiva normalmente i confini del mondo
@@ -793,6 +875,20 @@ function crea_camera(s) {
 function aggiorna_camera(s) {
     let x = personaggio.geometry.x;
     let obiettivo;
+
+    if (stato_dialogo == "aperto") {
+        // Camera a metà tra personaggio e villager, un po' più in basso (sopra il riquadro) 镜头放在角色和村民中间，并让他们出现在对话框上面 //
+        let x_villager = villager_npc.geometry.x + QUADRATO / 2;
+        let obiettivo_x = -(x_villager - x) / 2;
+        // i piedi (60 sotto il centro) appaiono a 110 px sotto il centro dello schermo 脚（中心往下 60）出现在屏幕中心往下 110 像素 //
+        let obiettivo_y = -A_PERSONAGGIO / 2 + 110 / ZOOM_DIALOGO;
+        offset_camera_x = offset_camera_x + (obiettivo_x - offset_camera_x) * 0.1;
+        offset_camera_y = offset_camera_y + (obiettivo_y - offset_camera_y) * 0.1;
+        PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y);
+        return;
+    }
+    // Fuori dal dialogo la camera torna piano alla posizione normale 对话结束后镜头慢慢回到原来的位置 //
+    offset_camera_x = offset_camera_x + (-ANTICIPO_CAMERA - offset_camera_x) * 0.1;
 
     if (x > X_INIZIO_SOTTERRANEO && x < X_FINE_SOTTERRANEO) {
         obiettivo = 0;      
@@ -811,15 +907,165 @@ function aggiorna_camera(s) {
 
     // Da accovacciato il centro del personaggio scende di 30: aggiungiamo 30 all'offset, così la camera non si muove 蹲下时角色中心往下 30：偏移也加 30，镜头就不动 //
     let abbassato = A_PERSONAGGIO / 2 - a_attuale / 2;   // 0 in piedi, 30 accovacciato 站着是 0，蹲着是 30 //
-    PP.camera.set_follow_offset(s, -ANTICIPO_CAMERA, offset_camera_y + abbassato);
+    PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y + abbassato);
+}
+
+// ===== Dialogo con il villager 和村民的对话 =====
+
+// Con lo zoom anche gli oggetti fissi (scroll factor 0) si ingrandiscono intorno al centro dello schermo.
+// Queste due funzioni calcolano dove metterli perché, a zoom fatto, appaiano nel punto giusto.
+// 镜头放大时，固定在屏幕上的东西也会以屏幕中心为准一起放大。
+// 这两个函数算出要把它们放在哪，放大以后才会出现在正确的位置。 //
+function ui_x(x) {
+    return CENTRO_X + (x - CENTRO_X) / ZOOM_DIALOGO;
+}
+function ui_y(y) {
+    return CENTRO_Y + (y - CENTRO_Y) / ZOOM_DIALOGO;
+}
+
+// Rettangolo fisso sullo schermo: x, y = angolo in alto a sinistra (coordinate dello schermo) 固定在屏幕上的矩形：x、y 是左上角（屏幕坐标） //
+function rettangolo_ui(s, x, y, larghezza, altezza, colore) {
+    let r = PP.shapes.rectangle_add(s, ui_x(x + larghezza / 2), ui_y(y + altezza / 2),
+        larghezza / ZOOM_DIALOGO, altezza / ZOOM_DIALOGO, colore, 1);
+    r.tile_geometry.scroll_factor_x = 0;
+    r.tile_geometry.scroll_factor_y = 0;
+    elementi_dialogo.push(r);
+    return r;
+}
+
+// Testo fisso sullo schermo 固定在屏幕上的文字 //
+function testo_ui(s, x, y, testo, grandezza, pivot_x) {
+    let t = PP.shapes.text_styled_add(s, ui_x(x), ui_y(y), testo, grandezza, "monospace", "bold", "0xFFFFFF", null, pivot_x, 0);
+    t.geometry.scale_x = 1 / ZOOM_DIALOGO;   // rimpicciolito, poi lo zoom lo riporta alla grandezza giusta 先缩小，镜头放大后刚好是正常大小 //
+    t.geometry.scale_y = 1 / ZOOM_DIALOGO;
+    t.tile_geometry.scroll_factor_x = 0;
+    t.tile_geometry.scroll_factor_y = 0;
+    elementi_dialogo.push(t);
+    return t;
+}
+
+// Crea il riquadro del dialogo (nascosto) 创建对话框（先隐藏） //
+function crea_dialogo(s) {
+    // Riquadro nero con bordo grigio chiaro: da x 300 a 1250, da y 520 a 700 黑色框加浅灰色边：x 从 300 到 1250，y 从 520 到 700 //
+    rettangolo_ui(s, 300, 520, 950, 180, "0xC8C8C8");   // bordo 边框 //
+    rettangolo_ui(s, 304, 524, 942, 172, "0x000000");   // interno nero 黑色里面 //
+
+    // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
+    let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
+    ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
+    ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
+    ritratto.tile_geometry.scroll_factor_x = 0;
+    ritratto.tile_geometry.scroll_factor_y = 0;
+    elementi_dialogo.push(ritratto);
+
+    // Targhetta con il nome, sopra il bordo del riquadro 名字牌，压在框的上边 //
+    rettangolo_ui(s, 370, 480, 190, 50, "0xC8C8C8");
+    rettangolo_ui(s, 374, 484, 182, 42, "0x000000");
+    testo_ui(s, 465, 490, NOME_VILLAGER, 26, 0.5);
+
+    // Testo della frase 句子的文字 //
+    testo_dialogo = testo_ui(s, 380, 550, FRASI_VILLAGER[0], 28, 0);
+
+    // Freccetta in basso: "premi E per continuare" 下面的小箭头：表示“按 E 继续” //
+    freccia_dialogo = testo_ui(s, 1215, 655, "\u25BC", 22, 0.5);
+
+    mostra_dialogo(false);
+}
+
+function mostra_dialogo(visibile) {
+    for (let i = 0; i < elementi_dialogo.length; i++) {
+        elementi_dialogo[i].visibility.hidden = !visibile;
+    }
+}
+
+// Nasconde o mostra le barre di acqua e vita (con lo zoom uscirebbero dallo schermo) 隐藏或显示水量条和血量条（放大时它们会跑出屏幕） //
+function mostra_barre(visibile) {
+    barra_acqua.visibility.hidden = !visibile;
+    for (let i = 0; i < cuori_vita.length; i++) {
+        cuori_vita[i].visibility.hidden = !visibile;
+    }
+}
+
+function vicino_al_villager() {
+    let dx = Math.abs(personaggio.geometry.x - (villager_npc.geometry.x + QUADRATO / 2));
+    let dy = Math.abs(personaggio.geometry.y - (villager_npc.geometry.y + QUADRATO / 2));
+    return dx < DISTANZA_DIALOGO && dy < QUADRATO && PP.physics.is_on_ground(personaggio) && !accovacciato;
+}
+
+function apri_dialogo(s) {
+    stato_dialogo = "aperto";
+    frase_attuale = 0;
+    PP.physics.set_velocity_x(personaggio, 0);   // il personaggio si ferma 角色停下来 //
+    tasto_e_npc.visibility.hidden = true;
+    mostra_barre(false);
+    // PoliPhaser non ha una funzione per lo zoom: usiamo quella di Phaser (0,4 secondi) PoliPhaser 没有缩放镜头的函数，所以直接用 Phaser 的（0.4 秒） //
+    s.cameras.main.zoomTo(ZOOM_DIALOGO, 400);
+}
+
+function chiudi_dialogo(s) {
+    stato_dialogo = "finito";   // non si può più parlare 之后不能再对话 //
+    mostra_dialogo(false);
+    s.cameras.main.zoomTo(1, 400);   // la camera torna normale 镜头恢复 //
+}
+
+function gestisci_dialogo(s) {
+    let zoom = s.cameras.main.zoom;
+
+    if (stato_dialogo == "libero") {
+        if (vicino_al_villager()) {
+            // Tasto E sopra la testa del personaggio 角色头上出现 E 键 //
+            tasto_e_npc.geometry.x = personaggio.geometry.x;
+            tasto_e_npc.geometry.y = personaggio.geometry.y - a_attuale / 2 - 40;
+            tasto_e_npc.visibility.hidden = false;
+            if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
+                apri_dialogo(s);
+            }
+        } else {
+            tasto_e_npc.visibility.hidden = true;
+        }
+    } else if (stato_dialogo == "aperto") {
+        PP.physics.set_velocity_x(personaggio, 0);
+        if (testo_dialogo.visibility.hidden) {
+            // Il riquadro appare solo quando lo zoom è finito 镜头放大完了，对话框才出现 //
+            if (zoom >= ZOOM_DIALOGO - 0.01) {
+                PP.shapes.text_change(testo_dialogo, FRASI_VILLAGER[0]);
+                mostra_dialogo(true);
+            }
+        } else {
+            // La freccetta lampeggia: mezzo secondo sì, mezzo secondo no 小箭头闪烁：半秒显示、半秒隐藏 //
+            freccia_dialogo.visibility.hidden = Math.floor(PP.timers.get_time(s) / 500) % 2 == 0;
+            // Ogni E passa alla frase dopo; dopo l'ultima il dialogo si chiude 每按一次 E 到下一句；最后一句之后关闭对话 //
+            if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
+                frase_attuale += 1;
+                if (frase_attuale >= FRASI_VILLAGER.length) {
+                    chiudi_dialogo(s);
+                } else {
+                    PP.shapes.text_change(testo_dialogo, FRASI_VILLAGER[frase_attuale]);
+                }
+            }
+        }
+    } else if (stato_dialogo == "finito") {
+        // Le barre tornano quando lo zoom è di nuovo normale 镜头恢复正常后，血量条和水量条再出现 //
+        if (barra_acqua.visibility.hidden && zoom <= 1.01) {
+            mostra_barre(true);
+        }
+    }
 }
 
 function update(s) {
+    // Se le vite sono finite, si riparte dal punto di ripartenza 如果血掉光了，就回到复活点 //
+    if (vite <= 0) {
+        morte(s);
+    }
     aggiorna_ossa(s);                  // ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
     aggiorna_piattaforme_a_tempo(s);   // piattaforme che sprofondano e spariscono 会下沉、消失的平台 //
-    gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
-    cammina(s);
-    salta(s);
+    gestisci_dialogo(s);
+    // Durante il dialogo il personaggio non si muove 对话时角色不能动 //
+    if (stato_dialogo != "aperto") {
+        gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
+        cammina(s);
+        salta(s);
+    }
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
     gestisci_caduta_vuoto(s);
     aggiorna_camera(s); 
