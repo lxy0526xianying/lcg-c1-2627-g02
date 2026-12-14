@@ -120,6 +120,8 @@ const CENTRO_Y = 720 / 2;
 const SCALA_RITRATTO = 3;          // il ritratto 106x126 diventa 318x378 半身像 106×126 放大成 318×378 //
 const DISTANZA_DIALOGO = 180;      // quanto deve essere vicino il personaggio al villager 角色要离村民多近才能对话 //
 const NOME_VILLAGER = "Villager";
+// Ritratto nel dialogo: per ora al suo posto c'è un rettangolo nero. Quando il disegno nuovo è pronto, mettere true 对话框里的半身像：现在先用黑色方块代替。新的画好以后改成 true //
+const CON_RITRATTO = false;
 // Testo provvisorio: ogni elemento è una frase, "\n" va a capo 临时文字：每一项是一句话，"\n" 是换行 //
 const FRASI_VILLAGER = [
     "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
@@ -181,7 +183,9 @@ function preload(s) {
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
-    img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
+    if (CON_RITRATTO) {
+        img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
+    }
     // Terreno del deserto: disegni 32x32, nel gioco ingranditi 3,75 volte (= 120) 沙漠地面：32×32 的小图，游戏里放大 3.75 倍（= 120） //
     img_deserto_sopra = PP.assets.image.load(s, "./assets/images/deserto_sopra.png");         // superficie 表面 //
     img_deserto_sopra_sx = PP.assets.image.load(s, "./assets/images/deserto_sopra_sx.png");   // superficie con bordo a sinistra 左边有边的表面 //
@@ -1078,25 +1082,31 @@ function testo_ui(s, x, y, testo, grandezza, pivot_x) {
 
 // Crea il riquadro del dialogo (nascosto) 创建对话框（先隐藏） //
 function crea_dialogo(s) {
-    // Riquadro nero con bordo grigio chiaro: da x 300 a 1250, da y 520 a 700 黑色框加浅灰色边：x 从 300 到 1250，y 从 520 到 700 //
-    rettangolo_ui(s, 300, 520, 950, 180, "0xC8C8C8");   // bordo 边框 //
-    rettangolo_ui(s, 304, 524, 942, 172, "0x000000");   // interno nero 黑色里面 //
+    let x_riquadro = 300;   // il riquadro lascia spazio a sinistra per il ritratto 框的左边留出半身像的位置 //
+    // Riquadro nero con bordo grigio chiaro: fino a x 1250, da y 520 a 700 黑色框加浅灰色边：到 x 1250，y 从 520 到 700 //
+    rettangolo_ui(s, x_riquadro, 520, 1250 - x_riquadro, 180, "0xC8C8C8");   // bordo 边框 //
+    rettangolo_ui(s, x_riquadro + 4, 524, 1250 - x_riquadro - 8, 172, "0x000000");   // interno nero 黑色里面 //
 
-    // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
-    let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
-    ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
-    ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
-    ritratto.tile_geometry.scroll_factor_x = 0;
-    ritratto.tile_geometry.scroll_factor_y = 0;
-    elementi_dialogo.push(ritratto);
+    if (CON_RITRATTO) {
+        // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
+        let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
+        ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
+        ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
+        ritratto.tile_geometry.scroll_factor_x = 0;
+        ritratto.tile_geometry.scroll_factor_y = 0;
+        elementi_dialogo.push(ritratto);
+    } else {
+        // Segnaposto: rettangolo nero grande come il ritratto (106 x 3 = 318, 126 x 3 = 378), appoggiato in basso 占位：和半身像一样大的黑色方块（106×3 = 318，126×3 = 378），贴着底部 //
+        rettangolo_ui(s, 20, 724 - 378, 318, 378, "0x000000");
+    }
 
     // Targhetta con il nome, sopra il bordo del riquadro 名字牌，压在框的上边 //
-    rettangolo_ui(s, 370, 480, 190, 50, "0xC8C8C8");
-    rettangolo_ui(s, 374, 484, 182, 42, "0x000000");
-    testo_ui(s, 465, 490, NOME_VILLAGER, 26, 0.5);
+    rettangolo_ui(s, x_riquadro + 70, 480, 190, 50, "0xC8C8C8");
+    rettangolo_ui(s, x_riquadro + 74, 484, 182, 42, "0x000000");
+    testo_ui(s, x_riquadro + 165, 490, NOME_VILLAGER, 26, 0.5);
 
     // Testo della frase 句子的文字 //
-    testo_dialogo = testo_ui(s, 380, 550, FRASI_VILLAGER[0], 28, 0);
+    testo_dialogo = testo_ui(s, x_riquadro + 80, 550, FRASI_VILLAGER[0], 28, 0);
 
     // Freccetta in basso: "premi E per continuare" 下面的小箭头：表示“按 E 继续” //
     freccia_dialogo = testo_ui(s, 1215, 655, "\u25BC", 22, 0.5);
