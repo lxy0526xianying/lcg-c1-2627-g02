@@ -127,6 +127,11 @@ const FRASI_VILLAGER = [
     "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
 ];
 let img_ritratto;
+let img_deserto_sopra;
+let img_deserto_sopra_sx;
+let img_deserto_sopra_dx;
+let img_deserto_base;
+let img_deserto_doppio_salto;
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
 let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了 //
 let frase_attuale = 0;             // quale frase si sta leggendo 正在读第几句 //
@@ -135,6 +140,27 @@ let elementi_dialogo = [];         // tutti i pezzi del riquadro, per mostrarli/
 let testo_dialogo;                 // il testo che cambia 会变的文字 //
 let freccia_dialogo;               // la freccetta che lampeggia 闪烁的小箭头 //
 let offset_camera_x = -ANTICIPO_CAMERA;
+
+// Pendii finti (la fisica di PoliPhaser conosce solo rettangoli) 假斜坡（PoliPhaser 的物理只认矩形） //
+// Ogni pendio è una linea (anche piana): da (x0, y0) a (x1, y1), in pixel del mondo. Le misure vengono dal disegno della scala (x 3,75) 每个斜坡是一条线（也可以是平的）：从 (x0, y0) 到 (x1, y1)，单位是世界像素。数字来自台阶那张画（×3.75） //
+const PENDII = [
+    { x0: 1560, y0: 600, x1: 1680, y1: 480 },   // salita a sinistra del gradino (colonna 13) 台阶左边的上坡（第 13 列） //
+    { x0: 1680, y0: 480, x1: 1800, y1: 480 },   // pezzo piano dopo la salita (colonna 14), così non si sprofonda nel gradino 上坡后面平的一段（第 14 列），这样不会陷进台阶里 //
+    { x0: 1800, y0: 236, x1: 1920, y1: 120 },   // angolo smussato in alto a sinistra (colonna 15) 高台左上的斜角（第 15 列） //
+    { x0: 1920, y0: 120, x1: 2040, y1: 120 },   // cima piana (colonna 16) 平的顶部（第 16 列） //
+    { x0: 2040, y0: 120, x1: 2160, y1: 236 },   // angolo smussato in alto a destra (colonna 17) 高台右上的斜角（第 17 列） //
+    { x0: 2160, y0: 480, x1: 2280, y1: 600 }    // discesa a destra del gradino (colonna 18) 台阶右边的下坡（第 18 列） //
+];
+let sul_pendio = false;   // il personaggio adesso sta su un pendio? 角色现在是不是站在斜坡上 //
+
+// Schermata di game over 游戏结束画面 //
+const ZOOM_MORTE = 1.6;            // quanto si avvicina la camera al personaggio morto 镜头往死掉的角色拉近多少 //
+const DURATA_FOCUS = 1500;         // quanto dura la camera sul personaggio prima della schermata nera (1,5 secondi) 黑屏出现前镜头对着角色多久（1.5 秒） //
+let game_over = false;             // siamo nel game over? 现在是不是在游戏结束流程里 //
+let fase_game_over = "";           // "focus" = camera sul personaggio, "schermo" = schermata nera, si aspetta E "focus" 镜头对着角色，"schermo" 黑屏、等按 E //
+let tempo_game_over = 0;           // quando è iniziato il game over 游戏结束是什么时候开始的 //
+let fondo_camera_morte = 0;        // dove era il bordo basso dello schermo quando è morto 死的时候画面下边在哪 //
+let elementi_game_over = [];       // sfondo nero e scritte 黑色背景和文字 //
 
 function preload(s) {
     img_cartello_pericolo = PP.assets.image.load(s, "./assets/images/dangersign.png");
@@ -155,7 +181,13 @@ function preload(s) {
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
-    img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");   // ritratto del villager per il dialogo (106x126) 对话框里的村民半身像（106×126） //
+    img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
+    // Terreno del deserto: disegni 32x32, nel gioco ingranditi 3,75 volte (= 120) 沙漠地面：32×32 的小图，游戏里放大 3.75 倍（= 120） //
+    img_deserto_sopra = PP.assets.image.load(s, "./assets/images/deserto_sopra.png");         // superficie 表面 //
+    img_deserto_sopra_sx = PP.assets.image.load(s, "./assets/images/deserto_sopra_sx.png");   // superficie con bordo a sinistra 左边有边的表面 //
+    img_deserto_sopra_dx = PP.assets.image.load(s, "./assets/images/deserto_sopra_dx.png");   // superficie con bordo a destra 右边有边的表面 //
+    img_deserto_base = PP.assets.image.load(s, "./assets/images/deserto_base.png");           // sabbia sotto 下面的沙子 //
+    img_deserto_doppio_salto = PP.assets.image.load(s, "./assets/images/deserto_doppio_salto.png");   // la scala del doppio salto, disegnata intera (320x192) 二段跳的台阶，整张画好的（320×192） //   // ritratto del villager per il dialogo (106x126) 对话框里的村民半身像（106×126） //
 }
 
 // Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
@@ -196,7 +228,8 @@ function create(s) {
     // Tasto E per parlare con il villager (separato da quello dell'acqua) 和村民对话用的 E 键（和喝水的分开） //
     tasto_e_npc = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
     tasto_e_npc.visibility.hidden = true;
-    crea_dialogo(s);   // per ultimo, così sta sopra a tutto 最后创建，这样在所有东西上面 //
+    crea_dialogo(s);
+    crea_game_over(s);   // per ultimo, così sta sopra a tutto (anche al dialogo) 最后创建，这样在所有东西上面（包括对话框） //
 
     PP.timers.add_timer(
         s,
@@ -463,20 +496,103 @@ function crea_solido_invisibile(s, colonna, riga, larghezza, altezza) {
     PP.physics.add_collider(s, personaggio, solido);
 }
 
+// Disegna un pezzo di terreno del deserto, quadrato per quadrato (solo immagine, senza fisica) 一格一格画沙漠地面（只有图片，没有碰撞） //
+// superficie = true: la prima riga ha il bordo marrone sopra superficie = true：第一行上面有棕色的边 //
+// bordo_sx / bordo_dx = true: il bordo laterale, dove il terreno finisce (vicino all'acqua) bordo_sx / bordo_dx = true：地面结束的地方（挨着水）画侧边 //
+function crea_terreno_deserto(s, colonna, riga, larghezza, altezza, superficie, bordo_sx, bordo_dx) {
+    for (let r = 0; r < altezza; r++) {
+        for (let c = 0; c < larghezza; c++) {
+            let immagine = img_deserto_base;
+            if (r == 0 && superficie) {
+                immagine = img_deserto_sopra;
+                if (c == 0 && bordo_sx) {
+                    immagine = img_deserto_sopra_sx;
+                }
+                if (c == larghezza - 1 && bordo_dx) {
+                    immagine = img_deserto_sopra_dx;
+                }
+            }
+            let quadrato = PP.assets.image.add(s, immagine, (colonna + c) * QUADRATO, (riga + r) * QUADRATO, 0, 0);
+            quadrato.geometry.scale_x = SCALA_PIXEL;   // 32 x 3,75 = 120 //
+            quadrato.geometry.scale_y = SCALA_PIXEL;
+        }
+    }
+}
+
+// Blocco solido ma invisibile, misurato in quadrati grandi (120) 看不见但是实心的块，用大格（120）计算 //
+function crea_blocco_invisibile(s, colonna, riga, larghezza, altezza) {
+    let solido = crea_rettangolo(s, img_verde, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO);
+    solido.visibility.hidden = true;
+    PP.physics.add(s, solido, PP.physics.type.STATIC);
+    PP.physics.add_collider(s, personaggio, solido);
+}
+
+// Blocco solido invisibile misurato in pixel (per i pezzi che non sono quadrati interi) 用像素计算的看不见的实心块（给不是整格的地方用） //
+function crea_solido_px(s, x, y, larghezza, altezza) {
+    let solido = crea_rettangolo(s, img_verde, x, y, larghezza, altezza);
+    solido.visibility.hidden = true;
+    PP.physics.add(s, solido, PP.physics.type.STATIC);
+    PP.physics.add_collider(s, personaggio, solido);
+    return solido;
+}
+
+// Pendii: se il centro del personaggio è sopra un pendio e sta scendendo (o è fermo), lo appoggiamo sulla linea 斜坡：如果角色中心在斜坡上方，并且在往下落（或站着），就把它放到斜线上 //
+function gestisci_pendii(s) {
+    sul_pendio = false;
+    let x = personaggio.geometry.x;
+    let fondo = personaggio.geometry.y + a_attuale / 2;   // i piedi 脚的位置 //
+    if (PP.physics.get_velocity_y(personaggio) < 0) {
+        return;   // sta saltando verso l'alto: non lo fermiamo 正在往上跳：不拦它 //
+    }
+    for (let i = 0; i < PENDII.length; i++) {
+        let p = PENDII[i];
+        if (x >= p.x0 && x <= p.x1) {
+            // altezza della linea sotto il centro del personaggio (proporzione) 角色中心正下方斜线的高度（按比例算） //
+            let y_linea = p.y0 + (p.y1 - p.y0) * (x - p.x0) / (p.x1 - p.x0);
+            // "-20": anche se è un po' sopra (quando scende il pendio camminando) "+40": o un po' sotto (quando cade veloce) "-20"：脚稍微高一点也算（走下坡时）"+40"：稍微低一点也算（掉得快时） //
+            if (fondo >= y_linea - 20 && fondo <= y_linea + 40) {
+                personaggio.geometry.y = y_linea - a_attuale / 2;
+                PP.physics.set_velocity_y(personaggio, 0);
+                sul_pendio = true;
+            }
+        }
+    }
+}
+
+// Blocco di terreno del deserto: solido come crea_blocco, ma disegnato con i quadrati del deserto 沙漠地面块：和 crea_blocco 一样实心，但用沙漠地砖来画 //
+function crea_blocco_deserto(s, colonna, riga, larghezza, altezza, bordo_sx, bordo_dx) {
+    crea_blocco_invisibile(s, colonna, riga, larghezza, altezza);
+    crea_terreno_deserto(s, colonna, riga, larghezza, altezza, true, bordo_sx, bordo_dx);
+}
+
 function crea_mappa(s) {
-    crea_blocco(s, img_terreno,    0,  5,  8,  1);   
+    // Zona del deserto: terreno disegnato con i quadrati del deserto 沙漠区：地面用沙漠地砖画 //
+    // gli ultimi due valori: bordo a sinistra? bordo a destra? (dove c'è l'acqua) 最后两个值：左边有边吗？右边有边吗？（挨着水的地方） //
+    crea_blocco_deserto(s,         0,  5,  8,  1, false, true);   
     crea_acqua(s,                  8,  5,  2,  1, "verde");   
-    crea_blocco(s, img_terreno,   10,  5, 12,  1);   
-    crea_blocco(s, img_terreno,   13,  4,  6,  1);   
-    // Cima della scala alta 3 quadrati (360 px sopra il gradino): con un salto solo (~250 px) non ci si arriva, serve il doppio salto 台阶顶部高 3 格（比下面的台阶高 360 像素）：跳一次（约 250 像素）上不去，必须二段跳 //
-    crea_blocco(s, img_terreno,   15,  1,  3,  3);   
+    crea_blocco_deserto(s,        10,  5, 12,  1, true, true);   
+    // Scala del doppio salto: la parte solida è invisibile, si vede il disegno intero 二段跳台阶：实心部分是看不见的，看到的是整张画 //
+    // Le colonne con il pendio (13 e 18) non sono solide: lì ci pensa gestisci_pendii 有斜坡的列（13 和 18）不是实心的：那里交给 gestisci_pendii 处理 //
+    let gradino = crea_solido_px(s, 14 * QUADRATO, 4 * QUADRATO, 4 * QUADRATO, QUADRATO);
+    // I lati del gradino non bloccano: così salendo il pendio non si sbatte contro il bordo. PoliPhaser non ha questa funzione, usiamo Phaser 台阶的两侧不挡人：这样走上斜坡时不会撞到台阶边。PoliPhaser 没有这个功能，所以直接用 Phaser //
+    gradino.ph_obj.body.checkCollision.left = false;
+    gradino.ph_obj.body.checkCollision.right = false;
+    // Cima della scala: solida solo la colonna centrale (16) 台阶顶部：只有中间那一列（16）是整列实心的 //
+    crea_blocco_invisibile(s,     16,  1,  1,  3);   
+    // Colonne 15 e 17: solide da y 200 in giù; sopra c'è l'angolo smussato (pendio). Così il muro è alto 280 px e serve il doppio salto (un salto ~250 px) 第 15、17 列：从 y 200 往下是实心的，上面是斜角（斜坡）。这样墙高 280 像素，跳一次（约 250）上不去，必须二段跳 //
+    crea_solido_px(s, 15 * QUADRATO, 200, QUADRATO, 4 * QUADRATO - 200);
+    crea_solido_px(s, 17 * QUADRATO, 200, QUADRATO, 4 * QUADRATO - 200);
+    // Il disegno è largo 10 quadrati e alto 6: dalla colonna 11 alla 20, dalla riga 0 alla 5 这张画宽 10 格、高 6 格：从第 11 列到第 20 列，从第 0 行到第 5 行 //
+    let scala = PP.assets.image.add(s, img_deserto_doppio_salto, 11 * QUADRATO, 0, 0, 0);
+    scala.geometry.scale_x = SCALA_PIXEL;
+    scala.geometry.scale_y = SCALA_PIXEL;
     crea_acqua(s,                 22,  5, 16,  1, "verde");   
-    crea_blocco(s, img_terreno,   38,  5, 4,  1);
+    crea_blocco_deserto(s,        38,  5,  4,  1, true, true);
     // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
     crea_acqua(s,                 42,  5,  8,  1, "verde");   
-    crea_blocco(s, img_terreno,   50,  5, 31,  1);   // il terreno dopo inizia 4 quadrati più avanti 后面的地面往后挪 4 格 //
+    crea_blocco_deserto(s,        50,  5, 31,  1, true, true);   // il terreno dopo inizia 4 quadrati più avanti 后面的地面往后挪 4 格 //
     // Terreno solo da vedere (senza fisica) sotto la casa del villager: con lo zoom del dialogo non si vede il vuoto azzurro 村民房子下面只用来看的地面（没有碰撞）：对话放大镜头时就不会露出下面的蓝色 //
-    crea_superficie(s, img_terreno, 50 * QUADRATO, 6 * QUADRATO, 20 * QUADRATO, 2 * QUADRATO);
+    crea_terreno_deserto(s, 50, 6, 20, 2, false, false, false);
     crea_blocco(s, img_terreno,  81,  6,  1,  3);   
     crea_blocco(s, img_terreno,  82,  8,  1,  1);   
     crea_blocco(s, img_terreno,  82,  9,  4,  1);  
@@ -593,8 +709,8 @@ function aggiorna_barra_vita() {
 }
 
 function consuma_acqua(s) {
-    if (stato_dialogo == "aperto") {
-        return;   // mentre si parla l'acqua non scende 对话时水不减少 //
+    if (stato_dialogo == "aperto" || game_over) {
+        return;   // mentre si parla o durante il game over l'acqua non scende 对话时或游戏结束画面时水不减少 //
     }
     if (acqua > 0) {
         acqua -= 1;
@@ -668,7 +784,8 @@ function gestisci_accovacciamento(s) {
 }
 
 function salta(s) {
-    if (PP.physics.is_on_ground(personaggio)) {
+    // Sul pendio la fisica non vede il "pavimento", quindi lo controlliamo noi 在斜坡上物理引擎看不到“地面”，所以自己判断 //
+    if (PP.physics.is_on_ground(personaggio) || sul_pendio) {
         salti = 0;
     }
 
@@ -810,6 +927,9 @@ function ripartenza(s, motivo) {
     vite = Math.max(0, vite - 1);
     aggiorna_barra_vita();
     console.log(motivo + " Vite rimaste: " + vite);
+    if (vite <= 0) {
+        return;   // era l'ultima vita: resta lì, ci pensa il game over 最后一条命：留在原地，交给游戏结束流程 //
+    }
     riporta_al_punto(s);
 }
 
@@ -875,6 +995,18 @@ function crea_camera(s) {
 function aggiorna_camera(s) {
     let x = personaggio.geometry.x;
     let obiettivo;
+
+    if (fase_game_over == "focus") {
+        // Camera sul personaggio, ma il bordo basso dello schermo non scende sotto quello di prima (altrimenti sotto l'acqua si vede il vuoto azzurro)
+        // 镜头对准角色，但画面下边不能比死之前更低（不然水下面会露出蓝色的空白） //
+        let zoom = s.cameras.main.zoom;
+        let meta_schermo = 360 / zoom;   // metà altezza dello schermo, in pixel del mondo 半个屏幕高度（世界像素） //
+        let centro_y = Math.min(personaggio.geometry.y, fondo_camera_morte - meta_schermo);
+        offset_camera_x = offset_camera_x + (0 - offset_camera_x) * 0.1;
+        offset_camera_y = personaggio.geometry.y - centro_y;
+        PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y);
+        return;
+    }
 
     if (stato_dialogo == "aperto") {
         // Camera a metà tra personaggio e villager, un po' più in basso (sopra il riquadro) 镜头放在角色和村民中间，并让他们出现在对话框上面 //
@@ -1052,10 +1184,80 @@ function gestisci_dialogo(s) {
     }
 }
 
+// ===== Game over 游戏结束 =====
+
+// Crea la schermata nera con le scritte bianche (nascosta) 创建黑色背景、白色文字的画面（先隐藏） //
+function crea_game_over(s) {
+    // Rettangolo nero grande come lo schermo (1280 x 720), il centro è al centro dello schermo 和屏幕一样大的黑色矩形（1280×720），中心在屏幕中心 //
+    let sfondo = PP.shapes.rectangle_add(s, 640, 360, 1280, 720, "0x000000", 1);
+    let scritta = PP.shapes.text_styled_add(s, 640, 330, "GAME OVER", 72, "monospace", "bold", "0xFFFFFF", null, 0.5, 0.5);
+    let sotto = PP.shapes.text_styled_add(s, 640, 410, "Premi E per riprovare", 24, "monospace", "normal", "0xFFFFFF", null, 0.5, 0.5);
+    elementi_game_over = [sfondo, scritta, sotto];
+    for (let i = 0; i < elementi_game_over.length; i++) {
+        // fermi sullo schermo, non si muovono con la camera 固定在屏幕上，不跟着镜头动 //
+        elementi_game_over[i].tile_geometry.scroll_factor_x = 0;
+        elementi_game_over[i].tile_geometry.scroll_factor_y = 0;
+        elementi_game_over[i].visibility.hidden = true;
+    }
+}
+
+function mostra_game_over(visibile) {
+    for (let i = 0; i < elementi_game_over.length; i++) {
+        elementi_game_over[i].visibility.hidden = !visibile;
+    }
+}
+
+// Le vite sono finite: prima la camera si avvicina al personaggio, che resta fermo 血掉光了：先让镜头拉近角色，角色停住不动 //
+function inizia_game_over(s) {
+    game_over = true;
+    fase_game_over = "focus";
+    tempo_game_over = PP.timers.get_time(s);
+    PP.physics.set_velocity_x(personaggio, 0);
+    PP.physics.set_velocity_y(personaggio, 0);
+    PP.physics.set_allow_gravity(personaggio, false);   // resta sospeso dove è morto (anche se cade nel vuoto) 停在死掉的地方（就算是掉进空洞） //
+    fondo_camera_morte = PP.camera.get_scroll_y(s) + 720;   // bordo alto + altezza dello schermo 画面上边 + 屏幕高度 //
+    mostra_barre(false);   // con lo zoom le barre uscirebbero dallo schermo 放大时血量条和水量条会跑出屏幕 //
+    tasto_e_sprite.visibility.hidden = true;
+    tasto_e_npc.visibility.hidden = true;
+    // Qui in futuro si può far partire l'animazione di morte dello sprite 以后可以在这里播放角色的死亡动画 //
+    s.cameras.main.zoomTo(ZOOM_MORTE, 600);   // zoom di Phaser, 0,6 secondi Phaser 的缩放，0.6 秒 //
+}
+
+function gestisci_game_over(s) {
+    PP.physics.set_velocity_x(personaggio, 0);   // il personaggio resta fermo 角色保持不动 //
+    PP.physics.set_velocity_y(personaggio, 0);
+
+    if (fase_game_over == "focus") {
+        // Dopo 1,5 secondi: schermata nera. Dietro, il personaggio torna al checkpoint 1.5 秒后：黑屏。黑屏后面，角色回到复活点 //
+        if (PP.timers.get_time(s) - tempo_game_over > DURATA_FOCUS) {
+            fase_game_over = "schermo";
+            s.cameras.main.setZoom(1);   // subito normale, così la schermata nera e le scritte sono della misura giusta 马上恢复正常，黑屏和文字才是正确的大小 //
+            morte(s);                    // vite e acqua piene, torna al punto di ripartenza 血和水回满，回到复活点 //
+            mostra_game_over(true);
+        }
+    } else if (fase_game_over == "schermo") {
+        // Si riparte solo quando il giocatore preme E 玩家按 E 才重新开始 //
+        if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
+            game_over = false;
+            fase_game_over = "";
+            mostra_game_over(false);
+            mostra_barre(true);
+            PP.physics.set_allow_gravity(personaggio, true);
+        }
+    }
+}
+
 function update(s) {
-    // Se le vite sono finite, si riparte dal punto di ripartenza 如果血掉光了，就回到复活点 //
+    // Durante il game over non si può fare niente: aspettiamo che finisca 游戏结束画面时什么都不能做，等它结束 //
+    if (game_over) {
+        gestisci_game_over(s);
+        aggiorna_camera(s);   // così la camera arriva già al checkpoint 这样镜头已经移到复活点 //
+        return;
+    }
+    // Se le vite sono finite: game over 如果血掉光了：游戏结束 //
     if (vite <= 0) {
-        morte(s);
+        inizia_game_over(s);
+        return;
     }
     aggiorna_ossa(s);                  // ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
     aggiorna_piattaforme_a_tempo(s);   // piattaforme che sprofondano e spariscono 会下沉、消失的平台 //
@@ -1064,6 +1266,7 @@ function update(s) {
     if (stato_dialogo != "aperto") {
         gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
         cammina(s);
+        gestisci_pendii(s);   // prima di salta, così sul pendio si può saltare 在 salta 之前，这样在斜坡上也能跳 //
         salta(s);
     }
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
