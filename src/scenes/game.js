@@ -10,8 +10,9 @@ const Y_TERRENO = 600;
 const ANTICIPO_CAMERA = 200;
 
 const X_PERSONAGGIO = 180;
-const L_PERSONAGGIO = 120;
-const A_PERSONAGGIO = 120;
+// Misure della parte solida del personaggio, prese dal disegno (32x32 ingrandito 3,75): largo circa 19 pixel, alto 28 角色实心部分的大小，按画来量（32×32 放大 3.75）：大约宽 19 像素、高 28 //
+const L_PERSONAGGIO = 72;
+const A_PERSONAGGIO = 105;
 
 // Accovacciarsi 蹲下 //
 const A_ACCOVACCIATO = 60;      // altezza quando è accovacciato 蹲下时的高度 //
@@ -54,16 +55,10 @@ const SALTI_MAX = 2;
 let salti = 0;
 const VEL_SALTO = 1000;
 
-// Vite e barra vita a quadratini
+// Vite (cuori) 命（爱心） //
 const VITE_MAX = 5;
 let vite = VITE_MAX;
 let cuori_vita = []; 
-// 5 quadrati da 40x40 + 4 spazi da 10 = 240, lunga come la barra dell'acqua 5 个 40×40 的正方形 + 4 个 10 宽的空隙 = 240，和水量条一样长 //
-const L_QUADRATINO_VITA = 40; 
-const A_QUADRATINO_VITA = 40;   // uguale alla larghezza: è un quadrato 和宽一样：是正方形 //
-const SPAZIO_VITA = 10;         // spazio tra i quadratini 小方块之间的空隙 //
-const Y_BARRA_VITA = 80;   // centro: da 60 a 100, sotto la barra dell'acqua 中心：从 60 到 100，在水量条下面 //      
-const COLORE_VITA_ACCESO = "0xFF0000"; 
 const X_INIZIO_BARRA_VITA = 20;   // bordo sinistro, come la barra dell'acqua 左边缘，和水量条对齐 //
 
 let tempo_ultimo_danno = 0;
@@ -75,13 +70,8 @@ const TASTO_SALTO = PP.key_codes.UP;
 const TASTO_E = PP.key_codes.E; 
 const TASTO_GIU = PP.key_codes.DOWN;   // tasto per accovacciarsi 蹲下的键 //
 
-// Barra dell'acqua
+// Acqua 水 //
 const ACQUA_MAX = 100;
-const L_BARRA_ACQUA = 240;   // lunga come la barra della vita 和血量条一样长 //
-const A_BARRA_ACQUA = 20;
-const X_BARRA_ACQUA = 140;   // centro = bordo sinistro 20 + metà larghezza 120 中心 = 左边缘 20 + 半个宽度 120 //
-const Y_BARRA_ACQUA = 40;
-const COLORE_ACQUA = "0x4A90E2";
 const X_INIZIO_BARRA_ACQUA = 20;
 
 let acqua = ACQUA_MAX;
@@ -92,6 +82,12 @@ let pozze = [];
 // La pozza in cui si trova il personaggio adesso (null = in nessuna) 角色现在泡在哪块水里（null = 不在水里） //
 let pozza_attuale = null;
 let offset_camera_y = 180;
+// Fuori dal sotterraneo la camera non segue il personaggio in alto e in basso: resta ferma 地下以外，镜头不跟着角色上下动：保持不动 //
+let y_camera = 0;                       // dove sta il bordo alto della camera (scroll y) 镜头上边缘的位置（scroll y） //
+let camera_da_sincronizzare = true;     // true = prima leggi dove è la camera adesso (dopo il sotterraneo, il dialogo...) true = 先读一下镜头现在在哪（从地下、对话出来时） //
+// Caduta nel vuoto del sotterraneo: la camera segue il personaggio anche sotto il livello 地下掉进空洞：镜头跟着角色一直往下，超出关卡底部 //
+const PROFONDITA_CADUTA = 1100;         // di quanto la camera può scendere sotto il livello 镜头最多能比关卡底部再往下多少 //
+const Y_MORTE_VUOTO = A_LIVELLO + 700;  // più in basso di così: perde una vita 掉到这里以下：掉一条命 //
 
 let img_tasto_e;
 let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
@@ -139,9 +135,28 @@ let img_muro_angolo;        // pezzo di muro con la ragnatela, all'uscita del so
 
 // Sotterraneo: muro, tubi (piattaforme) e ragnatele. Disegni piccoli ingranditi 3,75 volte, come il deserto 地下：墙、水管（平台）和蜘蛛网。小图放大 3.75 倍，和沙漠一样 //
 let img_muro_sotterraneo;
-let img_tubi = {};      // tubo intero per ogni larghezza (in quadratini): img_tubi[4] = tubo largo 4 quadratini 每种宽度（按小格算）的整根水管：img_tubi[4] = 宽 4 小格的水管 //
+// Tre tipi di tubo: "dritto", "gomito" (curva corta in giù), "lungo" (curva lunga in giù) 三种水管："dritto" 直管、"gomito" 短弯管、"lungo" 长弯管 //
+// img_tubi["gomito"][4] = tubo a gomito largo 4 quadratini img_tubi["gomito"][4] = 宽 4 小格的短弯管 //
+const TIPI_TUBO = ["dritto", "gomito", "lungo"];
+// Quante righe del disegno ci sono sopra il tubo vero (i bordi delle giunture): servono per allineare il tubo alla piattaforma 小图里水管本体上面还有几行（接口的边）：用来让水管和平台对齐 //
+const RIGHE_SOPRA_TUBO = { dritto: 2, gomito: 1, lungo: 0 };
+let img_tubi = {};      // tubo intero 整根水管 //
 let img_tubi_sx = {};   // metà sinistra, per quando si rompe 左半截，碎掉时用 //
 let img_tubi_dx = {};   // metà destra 右半截 //
+
+// Sprite del personaggio 角色的精灵 //
+let img_protagonista;
+let sprite_personaggio;
+let animazione_attuale = "";   // quale animazione sta andando adesso 现在正在播哪个动画 //
+let direzione = 1;             // 1 = guarda a destra, -1 = guarda a sinistra 1 = 朝右，-1 = 朝左 //
+let era_a_terra = true;        // nel frame prima era a terra? (serve per capire quando atterra) 上一帧是不是在地上（用来判断什么时候落地） //
+let tempo_atterraggio = -1000; // quando è atterrato l'ultima volta 最后一次落地的时间 //
+const DURATA_ATTERRAGGIO = 270;   // l'animazione di atterraggio dura 0,27 secondi (4 fotogrammi a 15 al secondo) 落地动画 0.27 秒（4 帧，每秒 15 帧） //
+
+// Barra dell'acqua e cuori (disegni piccoli, ingranditi 5 volte) 水瓶和爱心（小图，放大 5 倍） //
+const SCALA_HUD = 5;
+let img_fiala, img_acqua_hud, img_acqua_vuota, img_cuore_vuoto, img_cuore_pieno, img_cuore_mezzo;
+let elementi_hud = [];   // tutti i pezzi della barra, per mostrarli o nasconderli insieme 血条水条的所有部件，一起显示或隐藏 //
 let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
 let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
@@ -195,14 +210,28 @@ function preload(s) {
     // Sotterraneo 地下 //
     img_muro_sotterraneo = PP.assets.image.load(s, "./assets/images/muro_sotterraneo.png");
     img_muro_angolo = PP.assets.image.load(s, "./assets/images/muro_angolo.png");
-    for (let larghezza = 3; larghezza <= 6; larghezza++) {
-        img_tubi[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + ".png");
+    // Per ogni tipo e ogni larghezza (3-6): tubo intero e le due metà, es. "tubo_gomito_4.png" 每种水管、每种宽度（3～6）：整根和两半截，比如 "tubo_gomito_4.png" //
+    for (let i = 0; i < TIPI_TUBO.length; i++) {
+        let tipo = TIPI_TUBO[i];
+        img_tubi[tipo] = {};
+        img_tubi_sx[tipo] = {};
+        img_tubi_dx[tipo] = {};
+        for (let larghezza = 3; larghezza <= 6; larghezza++) {
+            let nome = "./assets/images/tubo_" + tipo + "_" + larghezza;
+            img_tubi[tipo][larghezza] = PP.assets.image.load(s, nome + ".png");
+            img_tubi_sx[tipo][larghezza] = PP.assets.image.load(s, nome + "_sx.png");
+            img_tubi_dx[tipo][larghezza] = PP.assets.image.load(s, nome + "_dx.png");
+        }
     }
-    // Le due metà servono solo ai tubi che si rompono (larghi 3, 4 o 5) 两半截只有会碎的水管才用得到（宽 3、4、5） //
-    for (let larghezza = 3; larghezza <= 5; larghezza++) {
-        img_tubi_sx[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + "_sx.png");
-        img_tubi_dx[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + "_dx.png");
-    }
+    // Personaggio: 37 fotogrammi da 32x32 (fermo 0-7, cammina 8-19, si abbassa 20-26, cammina abbassato 27-36) 角色：37 帧，每帧 32×32（站立 0～7，走路 8～19，蹲下 20～26，蹲着走 27～36） //
+    img_protagonista = PP.assets.sprite.load_spritesheet(s, "./assets/images/protagonista.png", 32, 32);
+    // Barra dell'acqua e cuori 水瓶和爱心 //
+    img_fiala = PP.assets.image.load(s, "./assets/images/hud_fiala.png");
+    img_acqua_hud = PP.assets.image.load(s, "./assets/images/hud_acqua.png");
+    img_acqua_vuota = PP.assets.image.load(s, "./assets/images/hud_acqua_vuota.png");
+    img_cuore_vuoto = PP.assets.image.load(s, "./assets/images/cuore_vuoto.png");
+    img_cuore_pieno = PP.assets.image.load(s, "./assets/images/cuore_pieno.png");
+    img_cuore_mezzo = PP.assets.image.load(s, "./assets/images/cuore_mezzo.png");
     img_tubo_acqua = PP.assets.image.load(s, "./assets/images/tubo_acqua.png");
     for (let i = 1; i <= 4; i++) {
         img_ragnatele.push(PP.assets.image.load(s, "./assets/images/ragnatela_" + i + ".png"));
@@ -251,9 +280,10 @@ function create(s) {
     crea_dialogo(s);
     crea_game_over(s);   // per ultimo, così sta sopra a tutto (anche al dialogo) 最后创建，这样在所有东西上面（包括对话框） //
 
+    // Ogni 1000 ms (1 secondo) l'acqua scende di 1 每 1000 毫秒（1 秒）水减少 1 //
     PP.timers.add_timer(
         s,
-        2000,
+        1000,
         consuma_acqua,
         true
     );
@@ -305,6 +335,7 @@ function crea_piattaforma_a_tempo(s, colonna, riga, larghezza) {
     piattaforma.stato = "ferma";
     piattaforma.x_iniziale = piattaforma.geometry.x;   // posizione di partenza, per farla tremare 原来的位置，抖动时要用 //
     piattaforma.tempo_inizio = 0;   // quando è iniziato lo stato attuale 当前状态开始的时间 //
+    piattaforma.scena = s;          // serve per rimettere la collisione quando si ricomincia 从头开始时要用它把碰撞加回来 //
     piattaforme_a_tempo.push(piattaforma);
 }
 
@@ -341,9 +372,9 @@ function rompi_piattaforma(s, p) {
         if (p.disegno) {
             // Tubo: le due metà del disegno 水管：用小图的左右两半 //
             p.disegno.visibility.hidden = true;
-            let immagine = img_tubi_sx[p.larghezza];
+            let immagine = img_tubi_sx[p.tipo_tubo][p.larghezza];
             if (k == 1) {
-                immagine = img_tubi_dx[p.larghezza];
+                immagine = img_tubi_dx[p.tipo_tubo][p.larghezza];
             }
             cy = p.disegno.geometry.y + p.disegno.geometry.display_height / 2;   // centro del disegno del tubo 水管图片的中心 //
             pezzo = PP.assets.image.add(s, immagine, cx, cy, 0.5, 0.5);
@@ -588,11 +619,11 @@ function crea_blocco_deserto(s, colonna, riga, larghezza, altezza, bordo_sx, bor
 
 // ===== Sotterraneo 地下 =====
 
-// Muro di mattoni dietro a tutto il sotterraneo: dalla colonna 80 alla 122, dalla riga 4 alla 12 地下全部的砖墙背景：从第 80 列到第 122 列，从第 4 行到第 12 行 //
+// Muro di mattoni dietro a tutto il sotterraneo: dalla colonna 80 alla 123, dalla riga 4 fin sotto il livello (per la caduta nel vuoto) 地下全部的砖墙背景：从第 80 列到第 123 列，从第 4 行一直到关卡下面（掉进空洞时能看到） //
 // Il disegno è 64x32, ingrandito 3,75 volte = 240x120 (2 quadrati x 1) 小图 64×32，放大 3.75 倍 = 240×120（2 格宽 1 格高） //
 function crea_muro_sotterraneo(s) {
-    for (let x = 80 * QUADRATO; x < 122 * QUADRATO; x += 2 * QUADRATO) {
-        for (let y = 4 * QUADRATO; y < 12 * QUADRATO; y += QUADRATO) {
+    for (let x = 80 * QUADRATO; x < 124 * QUADRATO; x += 2 * QUADRATO) {
+        for (let y = 4 * QUADRATO; y < A_LIVELLO + PROFONDITA_CADUTA; y += QUADRATO) {
             let mattoni = PP.assets.image.add(s, img_muro_sotterraneo, x, y, 0, 0);
             mattoni.geometry.scale_x = SCALA_PIXEL;
             mattoni.geometry.scale_y = SCALA_PIXEL;
@@ -620,29 +651,31 @@ function crea_ragnatela(s, numero, x, y, girata) {
     ragnatela.geometry.flip_x = girata;
 }
 
-// Disegna un tubo largo "larghezza_px" con l'angolo in alto a sinistra in (x, y) 画一根宽 larghezza_px 的水管，左上角在 (x, y) //
-// Nel disegno il tubo comincia 2 pixel più in basso (sopra ci sono solo i bordi): lo alziamo di 2 x 3,75, così il tubo è proprio sulla piattaforma
-// 小图里水管本体从第 2 行开始（上面只有接口的边）：往上挪 2 × 3.75，这样水管刚好和平台对齐 //
-function disegna_tubo(s, immagine, x, y, larghezza_px) {
-    let tubo = PP.assets.image.add(s, immagine, x, y - 2 * SCALA_PIXEL, 0, 0);
+// Disegna un tubo largo "larghezza_px" con la piattaforma che parte da (x, y) 画一根宽 larghezza_px 的水管，平台从 (x, y) 开始 //
+// righe_sopra: nel disegno il tubo vero comincia qualche riga più in basso (sopra ci sono i bordi delle giunture): alziamo il disegno di righe_sopra x 3,75
+// righe_sopra：小图里水管本体要往下几行才开始（上面是接口的边）：把图往上挪 righe_sopra × 3.75，水管就刚好和平台对齐 //
+function disegna_tubo(s, immagine, x, y, larghezza_px, righe_sopra) {
+    let tubo = PP.assets.image.add(s, immagine, x, y - righe_sopra * SCALA_PIXEL, 0, 0);
     tubo.geometry.scale_x = larghezza_px / tubo.geometry.display_width;   // display_width all'inizio = larghezza del disegno 一开始 display_width = 小图的宽 //
     tubo.geometry.scale_y = SCALA_PIXEL;
     return tubo;
 }
 
 // Piattaforma fissa a forma di tubo (misure in quadratini, come crea_piattaforma_fissa) 水管样子的固定平台（按小格算，和 crea_piattaforma_fissa 一样） //
-function crea_tubo_fisso(s, colonna, riga, larghezza) {
+// tipo: "dritto", "gomito" o "lungo" tipo：水管的种类 //
+function crea_tubo_fisso(s, colonna, riga, larghezza, tipo) {
     crea_solido_invisibile(s, colonna, riga, larghezza, 1);   // la parte solida non si vede, si vede il tubo 实心部分看不见，看到的是水管 //
-    disegna_tubo(s, img_tubi[larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO);
+    disegna_tubo(s, img_tubi[tipo][larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, RIGHE_SOPRA_TUBO[tipo]);
 }
 
 // Piattaforma che si rompe, a forma di tubo 会碎的水管平台 //
-function crea_tubo_a_tempo(s, colonna, riga, larghezza) {
+function crea_tubo_a_tempo(s, colonna, riga, larghezza, tipo) {
     crea_piattaforma_a_tempo(s, colonna, riga, larghezza);
     let p = piattaforme_a_tempo[piattaforme_a_tempo.length - 1];   // quella appena creata 刚刚创建的那个 //
     p.visibility.hidden = true;
-    p.disegno = disegna_tubo(s, img_tubi[larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO);
+    p.disegno = disegna_tubo(s, img_tubi[tipo][larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, RIGHE_SOPRA_TUBO[tipo]);
     p.larghezza = larghezza;
+    p.tipo_tubo = tipo;   // serve per scegliere le due metà quando si rompe 碎掉时用来选对应的两半截 //
 }
 
 function crea_mappa(s) {
@@ -668,8 +701,10 @@ function crea_mappa(s) {
     // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
     crea_acqua(s,                 42,  5,  8,  1, "verde");   
     crea_blocco_deserto(s,        50,  5, 31,  1, true, true);   // il terreno dopo inizia 4 quadrati più avanti 后面的地面往后挪 4 格 //
-    // Terreno solo da vedere (senza fisica) sotto la casa del villager: con lo zoom del dialogo non si vede il vuoto azzurro 村民房子下面只用来看的地面（没有碰撞）：对话放大镜头时就不会露出下面的蓝色 //
-    crea_terreno_deserto(s, 50, 6, 20, 2, false, false, false);
+    // Terreno solo da vedere (senza fisica) sotto tutto il deserto, anche sotto l'acqua, fino al fondo del livello (colonne 0-80, righe 6-11): 整个沙漠下面只用来看的地面（没有碰撞），水下面也填，一直到关卡最底下（第 0～80 列，第 6～11 行）： //
+    // così non si vede il vuoto azzurro sotto il terreno 这样地面下面不会露出蓝色 //
+    // bordo_dx = true: a destra (colonna 80) il bordo laterale, sotto l'angolo della superficie 右边（第 80 列）画侧边，接在地面的右上角下面 //
+    crea_terreno_deserto(s, 0, 6, 81, 6, false, false, true);
     crea_blocco(s, img_terreno,  81,  6,  1,  3);   
     crea_blocco(s, img_terreno,  82,  8,  1,  1);   
     crea_blocco(s, img_terreno,  82,  9,  4,  1);  
@@ -688,14 +723,15 @@ function crea_mappa(s) {
     crea_piattaforma_fissa(s,  96,  9, 6);
     crea_piattaforma_fissa(s, 107, 12, 3);
     crea_piattaforma_fissa(s, 216, 11, 12);
-    crea_tubo_fisso(s,        261, 24,  4);
-    crea_tubo_fisso(s,        276, 26,  6);
+    // Tubi del sotterraneo: l'ultimo valore è il tipo, così si alternano i disegni 地下的水管：最后一个值是种类，让不同的水管轮流出现 //
+    crea_tubo_fisso(s,        261, 24,  4, "dritto");
+    crea_tubo_fisso(s,        276, 26,  6, "lungo");
     // Piattaforma con la pozza: l'immagine è intera, ma è solida solo ai lati (dove non c'è acqua) 带水洼的平台：图片是完整的，但只有两边（没水的地方）是实心的 //
-    disegna_tubo(s, img_tubo_acqua, 297 * QUADRATINO, 29 * QUADRATINO, 12 * QUADRATINO);   // tubo intero con l'acqua dentro 装着水的整根水管 //
+    disegna_tubo(s, img_tubo_acqua, 297 * QUADRATINO, 29 * QUADRATINO, 12 * QUADRATINO, 2);   // tubo intero con l'acqua dentro 装着水的整根水管 //
     crea_solido_invisibile(s, 297, 29,  2, 1);                   // lato sinistro solido 左边实心 //
     crea_solido_invisibile(s, 307, 29,  2, 1);                   // lato destro solido 右边实心 //
-    crea_tubo_fisso(s,        321, 22,  6);
-    crea_tubo_fisso(s,        341, 23,  4);
+    crea_tubo_fisso(s,        321, 22,  6, "gomito");
+    crea_tubo_fisso(s,        341, 23,  4, "lungo");
 
     // Pozza un po' più corta: 8 quadratini, centrata sulla piattaforma 水洼稍微缩短：8 小格，放在平台正中间 //
     crea_acqua_piccola(s, 299, 29,  8, true);   // true: l'acqua verde non si vede, c'è già quella del tubo true：绿色的水不显示，水管里已经画了水 //
@@ -705,12 +741,12 @@ function crea_mappa(s) {
     crea_piattaforma_a_tempo(s, 129,  9, 5);   // bassa: 240 px sopra il terreno, un salto basta 低：离地 240 像素，跳一次就够 //
     crea_piattaforma_a_tempo(s, 135,  6, 5);   // alta: 120 px più su della prima 高：比第一块高 120 像素 //
     crea_piattaforma_a_tempo(s, 141,  9, 5);   // di nuovo bassa: si scende 又变低：往下跳 //
-    crea_tubo_a_tempo(s,        268, 21, 5);
-    crea_tubo_a_tempo(s,        288, 23, 4);
-    crea_tubo_a_tempo(s,        315, 26, 3);
-    crea_tubo_a_tempo(s,        332, 26, 4);
-    crea_tubo_a_tempo(s,        333, 18, 4);
-    crea_tubo_a_tempo(s,        347, 27, 3);
+    crea_tubo_a_tempo(s,        268, 21, 5, "gomito");
+    crea_tubo_a_tempo(s,        288, 23, 4, "dritto");
+    crea_tubo_a_tempo(s,        315, 26, 3, "lungo");
+    crea_tubo_a_tempo(s,        332, 26, 4, "gomito");
+    crea_tubo_a_tempo(s,        333, 18, 4, "dritto");
+    crea_tubo_a_tempo(s,        347, 27, 3, "gomito");
 
     // Edificio: parte da riga -5 (cioè -600 px, il bordo alto del mondo) così non c'è spazio sopra per saltarci 厂房：从第 -5 行开始（-600 像素，世界的最上边），上面没有空隙，就跳不上去了 //
     crea_blocco(s, img_edificio, 76, -SPAZIO_SOPRA / QUADRATO, 51, 4 + SPAZIO_SOPRA / QUADRATO);
@@ -746,44 +782,48 @@ function crea_mappa(s) {
     crea_blocco(s, img_terreno,    230,  5,  2,  1);      
 }
 
-function crea_barra_acqua(s) {
-    barra_acqua = PP.shapes.rectangle_add(s, X_BARRA_ACQUA, Y_BARRA_ACQUA, L_BARRA_ACQUA, A_BARRA_ACQUA, COLORE_ACQUA, 1);
-    barra_acqua.tile_geometry.scroll_factor_x = 0;
-    barra_acqua.tile_geometry.scroll_factor_y = 0;
+// Un pezzo della barra: immagine fissa sullo schermo, ingrandita 5 volte 血条水条的一个部件：固定在屏幕上的图片，放大 5 倍 //
+function pezzo_hud(s, immagine, x, y) {
+    let pezzo = PP.assets.image.add(s, immagine, x, y, 0, 0);
+    pezzo.geometry.scale_x = SCALA_HUD;
+    pezzo.geometry.scale_y = SCALA_HUD;
+    pezzo.tile_geometry.scroll_factor_x = 0;   // non si muove con la camera 不跟着镜头动 //
+    pezzo.tile_geometry.scroll_factor_y = 0;
+    elementi_hud.push(pezzo);
+    return pezzo;
 }
 
+// Fiala dell'acqua: dietro l'acqua scura (vuota), sopra l'acqua blu che si accorcia, davanti il vetro 水瓶：最后面是深色（空的），上面是会变短的蓝色水，最前面是玻璃 //
+// La fiala è larga 48 pixel x 5 = 240, come la vecchia barra 水瓶宽 48 像素 × 5 = 240，和原来的水条一样长 //
+function crea_barra_acqua(s) {
+    pezzo_hud(s, img_acqua_vuota, X_INIZIO_BARRA_ACQUA + SCALA_HUD, 20);
+    barra_acqua = pezzo_hud(s, img_acqua_hud, X_INIZIO_BARRA_ACQUA + SCALA_HUD, 20);
+    pezzo_hud(s, img_fiala, X_INIZIO_BARRA_ACQUA, 20);
+}
+
+// Cinque cuori: sempre il contorno scuro, sopra il cuore pieno o mezzo 五颗心：深色轮廓一直在，上面盖满心或半颗心 //
 function crea_barra_vita(s) {
     cuori_vita = [];
     for (let i = 0; i < VITE_MAX; i++) {
-        // Il rettangolo si posiziona dal centro: bordo sinistro + metà larghezza 矩形按中心定位：左边缘 + 半个宽度 //
-        let x_quadratino = X_INIZIO_BARRA_VITA + L_QUADRATINO_VITA / 2 + i * (L_QUADRATINO_VITA + SPAZIO_VITA);
-        let quadratino = PP.shapes.rectangle_add(s, x_quadratino, Y_BARRA_VITA, L_QUADRATINO_VITA, A_QUADRATINO_VITA, COLORE_VITA_ACCESO, 1);
-        quadratino.tile_geometry.scroll_factor_x = 0;
-        quadratino.tile_geometry.scroll_factor_y = 0;
-        cuori_vita.push(quadratino);
+        // nel disegno i cuori sono larghi 7 pixel, uno ogni 9 pixel (9 x 5 = 45) 画里每颗心宽 7 像素，每隔 9 像素一颗（9 × 5 = 45） //
+        let x = X_INIZIO_BARRA_VITA + 10 + i * 9 * SCALA_HUD;
+        let y = 70;
+        pezzo_hud(s, img_cuore_vuoto, x, y);
+        let cuore = {
+            pieno: pezzo_hud(s, img_cuore_pieno, x, y),
+            mezzo: pezzo_hud(s, img_cuore_mezzo, x, y)
+        };
+        cuori_vita.push(cuore);
     }
+    aggiorna_barra_vita();
 }
 
 function aggiorna_barra_vita() {
     for (let i = 0; i < cuori_vita.length; i++) {
-        let quadratino = cuori_vita[i];
-        // Bordo sinistro di questo quadratino 这个小方块的左边缘 //
-        let bordo_sx = X_INIZIO_BARRA_VITA + i * (L_QUADRATINO_VITA + SPAZIO_VITA);
-
-        if (vite >= i + 1) {
-            // Vita intera: quadratino pieno 整条命：完整的方块 //
-            quadratino.visibility.hidden = false;
-            quadratino.geometry.scale_x = 1;
-            quadratino.geometry.x = bordo_sx + L_QUADRATINO_VITA / 2;
-        } else if (vite >= i + 0.5) {
-            // Mezza vita: quadratino largo la metà, attaccato a sinistra 半条命：一半宽的方块，靠左 //
-            quadratino.visibility.hidden = false;
-            quadratino.geometry.scale_x = 0.5;
-            quadratino.geometry.x = bordo_sx + L_QUADRATINO_VITA / 4;
-        } else {
-            // Vita persa: nascondi 丢掉的命：隐藏 //
-            quadratino.visibility.hidden = true;
-        }
+        let cuore = cuori_vita[i];
+        // vite = 3.5: cuori 0, 1, 2 pieni, il cuore 3 a metà, il 4 vuoto vite = 3.5：第 0、1、2 颗满，第 3 颗半颗，第 4 颗空 //
+        cuore.pieno.visibility.hidden = !(vite >= i + 1);
+        cuore.mezzo.visibility.hidden = !(vite >= i + 0.5 && vite < i + 1);
     }
 }
 
@@ -798,16 +838,100 @@ function consuma_acqua(s) {
 }
 
 function aggiorna_barra_acqua() {
-    let scala = acqua / ACQUA_MAX;
-    barra_acqua.geometry.scale_x = scala;
-    barra_acqua.geometry.x = X_INIZIO_BARRA_ACQUA + (L_BARRA_ACQUA * scala) / 2;
+    // L'acqua blu si accorcia da destra: larghezza = 5 x (quanta acqua è rimasta) 蓝色的水从右边变短：宽度 = 5 × 剩下的比例 //
+    barra_acqua.geometry.scale_x = SCALA_HUD * (acqua / ACQUA_MAX);
 }
 
 function crea_personaggio(s) {
+    // Parte solida: un rettangolo invisibile, è lui che si muove e tocca le cose 实心部分：一个看不见的矩形，是它在移动、碰东西 //
     personaggio = PP.shapes.rectangle_add(s, X_PERSONAGGIO, Y_TERRENO - A_PERSONAGGIO / 2, L_PERSONAGGIO, A_PERSONAGGIO, COLORE_PERSONAGGIO, 1);
+    personaggio.visibility.hidden = true;
     PP.physics.add(s, personaggio, PP.physics.type.DYNAMIC);
     PP.physics.set_collide_world_bounds(personaggio, true);
     PP.physics.set_drag_x(personaggio, ATTRITO);
+
+    // Disegno: lo sprite segue il rettangolo. Pivot (0.5, 1) = in mezzo ai piedi 画面：精灵跟着矩形走。锚点 (0.5, 1) = 两脚中间 //
+    sprite_personaggio = PP.assets.sprite.add(s, img_protagonista, X_PERSONAGGIO, Y_TERRENO, 0.5, 1);
+    sprite_personaggio.geometry.scale_x = SCALA_PIXEL;   // 32 x 3,75 = 120 //
+    sprite_personaggio.geometry.scale_y = SCALA_PIXEL;
+    // Animazioni: nome, primo fotogramma, ultimo, fotogrammi al secondo, ripetizioni (-1 = sempre, 0 = una volta) 动画：名字、第一帧、最后一帧、每秒几帧、重复次数（-1 = 一直循环，0 = 只播一次） //
+    PP.assets.sprite.animation_add(sprite_personaggio, "fermo", 0, 7, 8, -1);
+    PP.assets.sprite.animation_add(sprite_personaggio, "cammina", 8, 19, 12, -1);
+    PP.assets.sprite.animation_add(sprite_personaggio, "abbassa", 20, 26, 20, 0);
+    PP.assets.sprite.animation_add(sprite_personaggio, "abbassato", 26, 26, 1, 0);
+    PP.assets.sprite.animation_add(sprite_personaggio, "abbassato_cammina", 27, 36, 10, -1);
+    // Salto (fotogrammi 37-60 = JUMP.aseprite) 跳跃（第 37～60 帧 = JUMP.aseprite） //
+    PP.assets.sprite.animation_add(sprite_personaggio, "salto", 39, 41, 10, 0);          // sale: si stacca da terra e si ferma in aria 往上：离地，停在空中的姿势 //
+    PP.assets.sprite.animation_add(sprite_personaggio, "caduta", 42, 42, 1, 0);          // scende 往下掉 //
+    PP.assets.sprite.animation_add(sprite_personaggio, "atterra", 43, 46, 15, 0);        // tocca terra 落地 //
+    PP.assets.sprite.animation_add(sprite_personaggio, "doppio_salto", 51, 54, 12, 0);   // secondo salto in aria 空中的第二跳 //
+    PP.assets.sprite.animation_add(sprite_personaggio, "caduta_doppio", 55, 55, 1, 0);   // scende dopo il doppio salto 二段跳之后往下掉 //
+    cambia_animazione("fermo");
+}
+
+// Fa partire un'animazione solo se è diversa da quella che sta già andando (altrimenti ricomincerebbe ogni frame) 只有换了动画才重新播放（不然每一帧都会从头开始） //
+function cambia_animazione(nome) {
+    if (animazione_attuale != nome) {
+        PP.assets.sprite.animation_play(sprite_personaggio, nome);
+        animazione_attuale = nome;
+    }
+}
+
+// Ogni frame: lo sprite va dove è il personaggio e sceglie l'animazione giusta 每一帧：精灵移到角色的位置，并选对动画 //
+function aggiorna_sprite_personaggio(s) {
+    // Posizione: in mezzo, sotto i piedi 位置：横向中间，竖向在脚底 //
+    sprite_personaggio.geometry.x = personaggio.geometry.x;
+    sprite_personaggio.geometry.y = personaggio.geometry.y + a_attuale / 2;
+
+    // Direzione: guarda dove si sta muovendo 方向：朝着移动的方向 //
+    let vel_x = PP.physics.get_velocity_x(personaggio);
+    if (vel_x > 20) {
+        direzione = 1;
+    } else if (vel_x < -20) {
+        direzione = -1;
+    }
+    sprite_personaggio.geometry.flip_x = (direzione == -1);   // il disegno guarda a destra: a sinistra lo specchiamo 画是朝右的：朝左时左右翻转 //
+
+    let si_muove = Math.abs(vel_x) > 20;
+    let a_terra = PP.physics.is_on_ground(personaggio);
+    let adesso = PP.timers.get_time(s);
+    // Nel frame prima era in aria e adesso è a terra: è appena atterrato 上一帧在空中、这一帧在地上：刚刚落地 //
+    if (a_terra && !era_a_terra) {
+        tempo_atterraggio = adesso;
+    }
+    era_a_terra = a_terra;
+
+    if (accovacciato) {
+        if (si_muove) {
+            cambia_animazione("abbassato_cammina");
+        } else if (animazione_attuale == "abbassato_cammina") {
+            cambia_animazione("abbassato");   // si ferma da abbassato 蹲着停下来 //
+        } else if (animazione_attuale != "abbassato") {
+            cambia_animazione("abbassa");     // si sta abbassando: si ferma sull'ultimo fotogramma 正在蹲下：播完停在最后一帧 //
+        }
+    } else if (!a_terra) {
+        // In aria: velocità y negativa = sale, positiva = scende 在空中：y 速度是负数 = 往上，正数 = 往下 //
+        let sale = PP.physics.get_velocity_y(personaggio) < 0;
+        if (salti == 2) {
+            if (sale) {
+                cambia_animazione("doppio_salto");
+            } else {
+                cambia_animazione("caduta_doppio");
+            }
+        } else {
+            if (sale) {
+                cambia_animazione("salto");
+            } else {
+                cambia_animazione("caduta");
+            }
+        }
+    } else if (si_muove) {
+        cambia_animazione("cammina");
+    } else if (adesso - tempo_atterraggio < DURATA_ATTERRAGGIO) {
+        cambia_animazione("atterra");   // appena atterrato e fermo 刚落地、没在走 //
+    } else {
+        cambia_animazione("fermo");
+    }
 }
 
 // Accovacciarsi: il personaggio diventa alto la metà 蹲下：角色变成一半高 //
@@ -1011,25 +1135,60 @@ function ripartenza(s, motivo) {
     riporta_al_punto(s);
 }
 
-// Quando le vite finiscono: vite e acqua tornano piene e si riparte dall'ultimo punto 血掉光时：血和水都回满，从最近的复活点重新开始 //
+// Game over (vite o acqua finite): vite e acqua tornano piene e si riparte dall'inizio del livello 游戏结束（血或水没了）：血和水回满，从关卡开头重新开始 //
 function morte(s) {
-    console.log("Hai finito le vite! Ricominci dal punto di ripartenza.");
+    console.log("Game over! Ricominci dall'inizio.");
     vite = VITE_MAX;
     aggiorna_barra_vita();
     acqua = ACQUA_MAX;
     aggiorna_barra_acqua();
     tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
-    riporta_al_punto(s);
+    ripristina_piattaforme_a_tempo();
+    riporta_al_punto(s, PUNTI_RIPARTENZA[0]);   // il primo punto = inizio del livello 第一个点 = 关卡开头 //
+}
+
+// Le piattaforme che si sono rotte ricompaiono (serve quando si ricomincia dall'inizio) 碎掉的平台重新出现（从头开始时要用） //
+function ripristina_piattaforme_a_tempo() {
+    for (let i = 0; i < piattaforme_a_tempo.length; i++) {
+        let p = piattaforme_a_tempo[i];
+        if (p.stato == "ferma") {
+            continue;   // è ancora intera: non c'è niente da fare 还是完整的：不用管 //
+        }
+        // Se i pezzi stavano ancora cadendo, li togliamo 如果碎块还在掉，先删掉 //
+        if (p.pezzi) {
+            for (let k = 0; k < p.pezzi.length; k++) {
+                PP.assets.destroy(p.pezzi[k]);
+            }
+            p.pezzi = [];
+        }
+        // Era già rotta: rimettiamo la parte solida 已经碎了：把碰撞加回来 //
+        if (p.stato == "rotta" || p.stato == "sparita") {
+            p.collider = PP.physics.add_collider(p.scena, personaggio, p);
+        }
+        p.geometry.x = p.x_iniziale;
+        if (p.disegno) {
+            p.disegno.geometry.x = p.x_iniziale;
+            p.disegno.visibility.hidden = false;   // tubo: si vede il disegno 水管：显示图片 //
+        } else {
+            p.visibility.hidden = false;           // piattaforma normale 普通平台 //
+        }
+        p.stato = "ferma";
+    }
 }
 
 // Sposta il personaggio sull'ultimo punto di ripartenza (senza togliere vite) 把角色送回最近的复活点（不扣命） //
-function riporta_al_punto(s) {
-    let punto = trova_punto_ripartenza(personaggio.geometry.x);   // in base a dove è morto 根据死掉的位置 //
+// punto: se non lo diamo, si usa quello più vicino a dove è morto 如果没给 punto，就用离死掉位置最近的那个 //
+function riporta_al_punto(s, punto) {
+    if (punto == undefined) {
+        punto = trova_punto_ripartenza(personaggio.geometry.x);   // in base a dove è morto 根据死掉的位置 //
+    }
     if (accovacciato) {
         alzati();   // riappare in piedi 复活时是站着的 //
     }
-    personaggio.geometry.x = punto.x;
-    personaggio.geometry.y = punto.y;
+    // Teletrasporto: usiamo reset di Phaser (PoliPhaser non ce l'ha). 传送：用 Phaser 的 reset（PoliPhaser 里没有）。 //
+    // Se cambiassimo solo x e y, la fisica penserebbe che il personaggio è salito di colpo dal basso 如果只改 x 和 y，物理引擎会以为角色是从下面一下子冲上来的， //
+    // e lo spingerebbe dentro al blocco sotto il punto di ripartenza. reset lo mette lì da fermo, senza "viaggio". 就会把它推进复活点下面的方块里。reset 会让它直接静止地出现在那里，没有"移动过程"。 //
+    personaggio.ph_obj.body.reset(punto.x, punto.y);
     PP.physics.set_velocity_x(personaggio, 0);
     PP.physics.set_velocity_y(personaggio, 0);
 
@@ -1052,15 +1211,18 @@ function gestisci_caduta_vuoto(s) {
     if (x > X_INIZIO_VUOTO && x < X_FINE_VUOTO) {
         // Disattiva i confini del mondo inferiori solo in questo tratto per permettere la caduta
         PP.physics.set_collide_world_bounds(personaggio, false);
+        // La camera può scendere sotto il livello, così segue il personaggio che cade 镜头可以低于关卡底部，这样会跟着角色往下掉 //
+        PP.camera.set_bounds(s, 0, 0, L_LIVELLO, A_LIVELLO + PROFONDITA_CADUTA);
 
-        // Se il personaggio cade troppo in basso rispetto alle piattaforme
-        if (y > 1400) {
+        // Se il personaggio cade troppo in basso rispetto alle piattaforme 角色掉得太深 //
+        if (y > Y_MORTE_VUOTO) {
             // Perde una vita e torna all'ultimo punto di ripartenza 掉一条命，回到最后的复活点 //
             ripartenza(s, "Sei caduto nel vuoto nel sotterraneo!");
         }
     } else {
         // Fuori da questo tratto specifico, riattiva normalmente i confini del mondo
         PP.physics.set_collide_world_bounds(personaggio, true);
+        PP.camera.set_bounds(s, 0, 0, L_LIVELLO, A_LIVELLO);   // camera di nuovo dentro al livello 镜头回到关卡范围内 //
     }
 }
 
@@ -1083,6 +1245,7 @@ function aggiorna_camera(s) {
         offset_camera_x = offset_camera_x + (0 - offset_camera_x) * 0.1;
         offset_camera_y = personaggio.geometry.y - centro_y;
         PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y);
+        camera_da_sincronizzare = true;
         return;
     }
 
@@ -1095,16 +1258,31 @@ function aggiorna_camera(s) {
         offset_camera_x = offset_camera_x + (obiettivo_x - offset_camera_x) * 0.1;
         offset_camera_y = offset_camera_y + (obiettivo_y - offset_camera_y) * 0.1;
         PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y);
+        camera_da_sincronizzare = true;
         return;
     }
     // Fuori dal dialogo la camera torna piano alla posizione normale 对话结束后镜头慢慢回到原来的位置 //
     offset_camera_x = offset_camera_x + (-ANTICIPO_CAMERA - offset_camera_x) * 0.1;
 
-    if (x > X_INIZIO_SOTTERRANEO && x < X_FINE_SOTTERRANEO) {
-        obiettivo = 0;      
-    } else {
-        obiettivo = 180;    
+    let nel_sotterraneo = x > X_INIZIO_SOTTERRANEO && x < X_FINE_SOTTERRANEO;
+    if (!nel_sotterraneo) {
+        // Deserto: la camera resta in alto (scroll y = 0) anche quando il personaggio salta, così il terreno non si muove 沙漠：角色跳起来镜头也停在最上面（scroll y = 0），地面就不会上下动 //
+        if (camera_da_sincronizzare) {
+            y_camera = s.cameras.main.scrollY;   // parte da dove è adesso, così non salta di colpo 从现在的位置开始，不会突然跳 //
+            camera_da_sincronizzare = false;
+        }
+        y_camera = y_camera + (0 - y_camera) * 0.08;   // scivola piano verso 0 慢慢滑到 0 //
+        // Il bordo basso dei confini della camera è y_camera + 720: la camera non può scendere più in basso di y_camera 镜头范围的下边 = y_camera + 720：镜头不能比 y_camera 更往下 //
+        PP.camera.set_bounds(s, 0, 0, L_LIVELLO, y_camera + 720);
+        // L'offset chiede alla camera di stare 200 px più in basso: i confini la fermano esattamente a y_camera 偏移让镜头想再往下 200 像素：范围把它正好挡在 y_camera //
+        // (così anche quando il personaggio salta o cade la camera non si muove) （这样角色跳起来或掉下来，镜头都不动） //
+        offset_camera_y = personaggio.geometry.y - 360 - (y_camera + 200);   // 360 = metà altezza dello schermo 360 = 屏幕高度的一半 //
+        PP.camera.set_follow_offset(s, offset_camera_x, offset_camera_y);
+        return;
     }
+    // Sotterraneo: la camera segue il personaggio 地下：镜头跟着角色 //
+    camera_da_sincronizzare = true;   // quando si esce, si riparte da dove è la camera 出去的时候，从镜头当时的位置开始 //
+    obiettivo = 0;
 
     if (pozza_attuale != null) {
         // Nell'acqua la camera non scende: aumentiamo l'offset di quanto il personaggio è affondato 在水里镜头不往下跟：角色沉下去多少，偏移就加多少 //
@@ -1191,9 +1369,11 @@ function mostra_dialogo(visibile) {
 
 // Nasconde o mostra le barre di acqua e vita (con lo zoom uscirebbero dallo schermo) 隐藏或显示水量条和血量条（放大时它们会跑出屏幕） //
 function mostra_barre(visibile) {
-    barra_acqua.visibility.hidden = !visibile;
-    for (let i = 0; i < cuori_vita.length; i++) {
-        cuori_vita[i].visibility.hidden = !visibile;
+    for (let i = 0; i < elementi_hud.length; i++) {
+        elementi_hud[i].visibility.hidden = !visibile;
+    }
+    if (visibile) {
+        aggiorna_barra_vita();   // i cuori pieni o mezzi giusti 再按血量显示满心或半颗心 //
     }
 }
 
@@ -1307,11 +1487,11 @@ function gestisci_game_over(s) {
     PP.physics.set_velocity_y(personaggio, 0);
 
     if (fase_game_over == "focus") {
-        // Dopo 1,5 secondi: schermata nera. Dietro, il personaggio torna al checkpoint 1.5 秒后：黑屏。黑屏后面，角色回到复活点 //
+        // Dopo 1,5 secondi: schermata nera. Dietro, il personaggio torna all'inizio 1.5 秒后：黑屏。黑屏后面，角色回到开头 //
         if (PP.timers.get_time(s) - tempo_game_over > DURATA_FOCUS) {
             fase_game_over = "schermo";
             s.cameras.main.setZoom(1);   // subito normale, così la schermata nera e le scritte sono della misura giusta 马上恢复正常，黑屏和文字才是正确的大小 //
-            morte(s);                    // vite e acqua piene, torna al punto di ripartenza 血和水回满，回到复活点 //
+            morte(s);                    // vite e acqua piene, torna all'inizio del livello 血和水回满，回到关卡开头 //
             mostra_game_over(true);
         }
     } else if (fase_game_over == "schermo") {
@@ -1330,7 +1510,8 @@ function update(s) {
     // Durante il game over non si può fare niente: aspettiamo che finisca 游戏结束画面时什么都不能做，等它结束 //
     if (game_over) {
         gestisci_game_over(s);
-        aggiorna_camera(s);   // così la camera arriva già al checkpoint 这样镜头已经移到复活点 //
+        aggiorna_camera(s);   // così la camera arriva già al punto di partenza 这样镜头已经移到出发点 //
+        aggiorna_sprite_personaggio(s);
         return;
     }
     // Se le vite o l'acqua sono finite: game over 如果血掉光了，或者水喝光了：游戏结束 //
@@ -1350,6 +1531,7 @@ function update(s) {
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
     gestisci_caduta_vuoto(s);
     aggiorna_camera(s); 
+    aggiorna_sprite_personaggio(s);   // per ultimo: il disegno va dove è finito il personaggio 最后：画面跟到角色最后的位置 //
 }
 
 function destroy(s) {}
