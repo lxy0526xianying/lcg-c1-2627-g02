@@ -161,7 +161,7 @@ let elementi_hud = [];   // tutti i pezzi della barra, per mostrarli o nasconder
 let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
 let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
-let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了 //
+let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato (torna "libero" dopo il game over) "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了（game over 后变回 "libero"） //
 let frase_attuale = 0;             // quale frase si sta leggendo 正在读第几句 //
 let tasto_e_npc;                   // tasto E sopra la testa quando si è vicini al villager 靠近村民时头上的 E 键 //
 let elementi_dialogo = [];         // tutti i pezzi del riquadro, per mostrarli/nasconderli insieme 对话框的所有部件，一起显示/隐藏 //
@@ -1166,6 +1166,10 @@ function morte(s) {
     aggiorna_barra_acqua();
     tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
     ripristina_piattaforme_a_tempo();
+    // Dopo il game over si può parlare di nuovo con il villager (una volta) game over 之后，可以再和村民对话一次 //
+    if (stato_dialogo == "finito") {
+        stato_dialogo = "libero";
+    }
     riporta_al_punto(s, PUNTI_RIPARTENZA[0]);   // il primo punto = inizio del livello 第一个点 = 关卡开头 //
 }
 
@@ -1417,7 +1421,7 @@ function apri_dialogo(s) {
 }
 
 function chiudi_dialogo(s) {
-    stato_dialogo = "finito";   // non si può più parlare 之后不能再对话 //
+    stato_dialogo = "finito";   // non si può più parlare, fino al prossimo game over 之后不能再对话，直到下次 game over //
     mostra_dialogo(false);
     s.cameras.main.zoomTo(1, 400);   // la camera torna normale 镜头恢复 //
 }
@@ -1458,11 +1462,12 @@ function gestisci_dialogo(s) {
                 }
             }
         }
-    } else if (stato_dialogo == "finito") {
-        // Le barre tornano quando lo zoom è di nuovo normale 镜头恢复正常后，血量条和水量条再出现 //
-        if (barra_acqua.visibility.hidden && zoom <= 1.01) {
-            mostra_barre(true);
-        }
+    }
+
+    // Dialogo chiuso: le barre tornano quando lo zoom è di nuovo normale 对话结束后：镜头恢复正常，血量条和水量条再出现 //
+    // (vale sia per "finito" sia per "libero", perché dopo il game over si torna a "libero") （"finito" 和 "libero" 都要检查，因为 game over 后会变回 "libero"） //
+    if (stato_dialogo != "aperto" && barra_acqua.visibility.hidden && zoom <= 1.01) {
+        mostra_barre(true);
     }
 }
 
