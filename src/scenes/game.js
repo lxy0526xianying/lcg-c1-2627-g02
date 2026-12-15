@@ -120,8 +120,6 @@ const CENTRO_Y = 720 / 2;
 const SCALA_RITRATTO = 3;          // il ritratto 106x126 diventa 318x378 半身像 106×126 放大成 318×378 //
 const DISTANZA_DIALOGO = 180;      // quanto deve essere vicino il personaggio al villager 角色要离村民多近才能对话 //
 const NOME_VILLAGER = "Villager";
-// Ritratto nel dialogo: per ora al suo posto c'è un rettangolo nero. Quando il disegno nuovo è pronto, mettere true 对话框里的半身像：现在先用黑色方块代替。新的画好以后改成 true //
-const CON_RITRATTO = false;
 // Testo provvisorio: ogni elemento è una frase, "\n" va a capo 临时文字：每一项是一句话，"\n" 是换行 //
 const FRASI_VILLAGER = [
     "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
@@ -133,7 +131,19 @@ let img_deserto_sopra;
 let img_deserto_sopra_sx;
 let img_deserto_sopra_dx;
 let img_deserto_base;
-let img_deserto_doppio_salto;
+let img_deserto_sinistra;   // bordo laterale sinistro 左边的侧边 //
+let img_deserto_destra;     // bordo laterale destro 右边的侧边 //
+let img_deserto_angolo_sx;  // sabbia con l'angolo scuro in alto a sinistra 左上角有深色斜角的沙子 //
+let img_deserto_angolo_dx;  // sabbia con l'angolo scuro in alto a destra 右上角有深色斜角的沙子 //
+let img_muro_angolo;        // pezzo di muro con la ragnatela, all'uscita del sotterraneo 地下出口那格带蜘蛛网的墙 //
+
+// Sotterraneo: muro, tubi (piattaforme) e ragnatele. Disegni piccoli ingranditi 3,75 volte, come il deserto 地下：墙、水管（平台）和蜘蛛网。小图放大 3.75 倍，和沙漠一样 //
+let img_muro_sotterraneo;
+let img_tubi = {};      // tubo intero per ogni larghezza (in quadratini): img_tubi[4] = tubo largo 4 quadratini 每种宽度（按小格算）的整根水管：img_tubi[4] = 宽 4 小格的水管 //
+let img_tubi_sx = {};   // metà sinistra, per quando si rompe 左半截，碎掉时用 //
+let img_tubi_dx = {};   // metà destra 右半截 //
+let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
+let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
 let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了 //
 let frase_attuale = 0;             // quale frase si sta leggendo 正在读第几句 //
@@ -143,17 +153,6 @@ let testo_dialogo;                 // il testo che cambia 会变的文字 //
 let freccia_dialogo;               // la freccetta che lampeggia 闪烁的小箭头 //
 let offset_camera_x = -ANTICIPO_CAMERA;
 
-// Pendii finti (la fisica di PoliPhaser conosce solo rettangoli) 假斜坡（PoliPhaser 的物理只认矩形） //
-// Ogni pendio è una linea (anche piana): da (x0, y0) a (x1, y1), in pixel del mondo. Le misure vengono dal disegno della scala (x 3,75) 每个斜坡是一条线（也可以是平的）：从 (x0, y0) 到 (x1, y1)，单位是世界像素。数字来自台阶那张画（×3.75） //
-const PENDII = [
-    { x0: 1560, y0: 600, x1: 1680, y1: 480 },   // salita a sinistra del gradino (colonna 13) 台阶左边的上坡（第 13 列） //
-    { x0: 1680, y0: 480, x1: 1800, y1: 480 },   // pezzo piano dopo la salita (colonna 14), così non si sprofonda nel gradino 上坡后面平的一段（第 14 列），这样不会陷进台阶里 //
-    { x0: 1800, y0: 236, x1: 1920, y1: 120 },   // angolo smussato in alto a sinistra (colonna 15) 高台左上的斜角（第 15 列） //
-    { x0: 1920, y0: 120, x1: 2040, y1: 120 },   // cima piana (colonna 16) 平的顶部（第 16 列） //
-    { x0: 2040, y0: 120, x1: 2160, y1: 236 },   // angolo smussato in alto a destra (colonna 17) 高台右上的斜角（第 17 列） //
-    { x0: 2160, y0: 480, x1: 2280, y1: 600 }    // discesa a destra del gradino (colonna 18) 台阶右边的下坡（第 18 列） //
-];
-let sul_pendio = false;   // il personaggio adesso sta su un pendio? 角色现在是不是站在斜坡上 //
 
 // Schermata di game over 游戏结束画面 //
 const ZOOM_MORTE = 1.6;            // quanto si avvicina la camera al personaggio morto 镜头往死掉的角色拉近多少 //
@@ -183,15 +182,31 @@ function preload(s) {
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
-    if (CON_RITRATTO) {
-        img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
-    }
+    img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
     // Terreno del deserto: disegni 32x32, nel gioco ingranditi 3,75 volte (= 120) 沙漠地面：32×32 的小图，游戏里放大 3.75 倍（= 120） //
     img_deserto_sopra = PP.assets.image.load(s, "./assets/images/deserto_sopra.png");         // superficie 表面 //
     img_deserto_sopra_sx = PP.assets.image.load(s, "./assets/images/deserto_sopra_sx.png");   // superficie con bordo a sinistra 左边有边的表面 //
     img_deserto_sopra_dx = PP.assets.image.load(s, "./assets/images/deserto_sopra_dx.png");   // superficie con bordo a destra 右边有边的表面 //
     img_deserto_base = PP.assets.image.load(s, "./assets/images/deserto_base.png");           // sabbia sotto 下面的沙子 //
-    img_deserto_doppio_salto = PP.assets.image.load(s, "./assets/images/deserto_doppio_salto.png");   // la scala del doppio salto, disegnata intera (320x192) 二段跳的台阶，整张画好的（320×192） //   // ritratto del villager per il dialogo (106x126) 对话框里的村民半身像（106×126） //
+    img_deserto_sinistra = PP.assets.image.load(s, "./assets/images/deserto_sinistra.png");
+    img_deserto_destra = PP.assets.image.load(s, "./assets/images/deserto_destra.png");
+    img_deserto_angolo_sx = PP.assets.image.load(s, "./assets/images/deserto_angolo_sx.png");
+    img_deserto_angolo_dx = PP.assets.image.load(s, "./assets/images/deserto_angolo_dx.png");
+    // Sotterraneo 地下 //
+    img_muro_sotterraneo = PP.assets.image.load(s, "./assets/images/muro_sotterraneo.png");
+    img_muro_angolo = PP.assets.image.load(s, "./assets/images/muro_angolo.png");
+    for (let larghezza = 3; larghezza <= 6; larghezza++) {
+        img_tubi[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + ".png");
+    }
+    // Le due metà servono solo ai tubi che si rompono (larghi 3, 4 o 5) 两半截只有会碎的水管才用得到（宽 3、4、5） //
+    for (let larghezza = 3; larghezza <= 5; larghezza++) {
+        img_tubi_sx[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + "_sx.png");
+        img_tubi_dx[larghezza] = PP.assets.image.load(s, "./assets/images/tubo_" + larghezza + "_dx.png");
+    }
+    img_tubo_acqua = PP.assets.image.load(s, "./assets/images/tubo_acqua.png");
+    for (let i = 1; i <= 4; i++) {
+        img_ragnatele.push(PP.assets.image.load(s, "./assets/images/ragnatela_" + i + ".png"));
+    }   // la scala del doppio salto, disegnata intera (320x192) 二段跳的台阶，整张画好的（320×192） //   // ritratto del villager per il dialogo (106x126) 对话框里的村民半身像（106×126） //
 }
 
 // Sfondo: piccolo nel file, ingrandito qui nel codice 背景：文件里是小图，在代码里放大 //
@@ -211,6 +226,7 @@ function crea_cartello(s, immagine, colonna, riga) {
 
 function create(s) {
     crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
+    crea_muro_sotterraneo(s);   // anche il muro del sotterraneo sta dietro a tutto 地下的墙也在所有东西后面 //
     // Cartello di pericolo prima della scala che porta all'acqua tossica (prima del personaggio, così sta dietro) 毒水前台阶下面的危险警示牌（在角色之前创建，所以在角色后面） //
     crea_cartello(s, img_cartello_pericolo, 152, 4);
     // Cartello con la freccia prima del tubo: indica di andare avanti (abbassandosi) 管子前面的箭头牌：提示往前走（蹲下钻过去） //
@@ -321,7 +337,21 @@ function rompi_piattaforma(s, p) {
         // Pivot al centro (0,5): così ruota intorno al suo centro 锚点在中心（0.5）：这样它绕着自己的中心转 //
         let cx = p.geometry.x + meta * k + meta / 2;
         let cy = p.geometry.y + altezza / 2;
-        let pezzo = PP.assets.tilesprite.add(s, img_piattaforma_tempo, cx, cy, meta, altezza, 0.5, 0.5);
+        let pezzo;
+        if (p.disegno) {
+            // Tubo: le due metà del disegno 水管：用小图的左右两半 //
+            p.disegno.visibility.hidden = true;
+            let immagine = img_tubi_sx[p.larghezza];
+            if (k == 1) {
+                immagine = img_tubi_dx[p.larghezza];
+            }
+            cy = p.disegno.geometry.y + p.disegno.geometry.display_height / 2;   // centro del disegno del tubo 水管图片的中心 //
+            pezzo = PP.assets.image.add(s, immagine, cx, cy, 0.5, 0.5);
+            pezzo.geometry.scale_x = meta / pezzo.geometry.display_width;
+            pezzo.geometry.scale_y = SCALA_PIXEL;
+        } else {
+            pezzo = PP.assets.tilesprite.add(s, img_piattaforma_tempo, cx, cy, meta, altezza, 0.5, 0.5);
+        }
         pezzo.x0 = cx;
         pezzo.y0 = cy;
         pezzo.direzione = direzioni[k];
@@ -349,6 +379,9 @@ function aggiorna_piattaforme_a_tempo(s) {
                 p.geometry.x = p.x_iniziale + 2;
             } else {
                 p.geometry.x = p.x_iniziale - 2;
+            }
+            if (p.disegno) {
+                p.disegno.geometry.x = p.geometry.x;   // se è un tubo, trema anche il disegno 如果是水管，图片也一起抖 //
             }
             // Dopo 0,5 secondi si rompe 0.5 秒后碎掉 //
             if (passato > TEMPO_SOPRA) {
@@ -475,8 +508,11 @@ function crea_acqua(s, colonna, riga, larghezza, altezza, tipo) {
     PP.physics.add_collider(s, personaggio, fondo);
 }
 
-function crea_acqua_piccola(s, colonna, riga, larghezza) {
+function crea_acqua_piccola(s, colonna, riga, larghezza, nascosta) {
     let pozza = crea_rettangolo(s, img_verde, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, 26);
+    if (nascosta) {
+        pozza.visibility.hidden = true;   // c'è, ma non si vede (l'acqua è già disegnata) 水还在，只是看不见（水已经画在图上了） //
+    }
     pozza.tipo = "verde";   // anche questa è acqua verde 这片也是绿水 //
     pozze.push(pozza);
 
@@ -515,6 +551,14 @@ function crea_terreno_deserto(s, colonna, riga, larghezza, altezza, superficie, 
                 if (c == larghezza - 1 && bordo_dx) {
                     immagine = img_deserto_sopra_dx;
                 }
+            } else {
+                // Righe sotto la superficie: ai lati il bordo laterale 表面下面的几行：两边画侧边 //
+                if (c == 0 && bordo_sx) {
+                    immagine = img_deserto_sinistra;
+                }
+                if (c == larghezza - 1 && bordo_dx) {
+                    immagine = img_deserto_destra;
+                }
             }
             let quadrato = PP.assets.image.add(s, immagine, (colonna + c) * QUADRATO, (riga + r) * QUADRATO, 0, 0);
             quadrato.geometry.scale_x = SCALA_PIXEL;   // 32 x 3,75 = 120 //
@@ -523,44 +567,17 @@ function crea_terreno_deserto(s, colonna, riga, larghezza, altezza, superficie, 
     }
 }
 
+// Un solo quadrato del deserto (solo immagine) 单独一格沙漠方块（只有图片） //
+function quadrato_deserto(s, immagine, colonna, riga) {
+    let quadrato = PP.assets.image.add(s, immagine, colonna * QUADRATO, riga * QUADRATO, 0, 0);
+    quadrato.geometry.scale_x = SCALA_PIXEL;
+    quadrato.geometry.scale_y = SCALA_PIXEL;
+}
+
 // Blocco solido ma invisibile, misurato in quadrati grandi (120) 看不见但是实心的块，用大格（120）计算 //
 function crea_blocco_invisibile(s, colonna, riga, larghezza, altezza) {
-    let solido = crea_rettangolo(s, img_verde, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO);
-    solido.visibility.hidden = true;
-    PP.physics.add(s, solido, PP.physics.type.STATIC);
-    PP.physics.add_collider(s, personaggio, solido);
-}
-
-// Blocco solido invisibile misurato in pixel (per i pezzi che non sono quadrati interi) 用像素计算的看不见的实心块（给不是整格的地方用） //
-function crea_solido_px(s, x, y, larghezza, altezza) {
-    let solido = crea_rettangolo(s, img_verde, x, y, larghezza, altezza);
-    solido.visibility.hidden = true;
-    PP.physics.add(s, solido, PP.physics.type.STATIC);
-    PP.physics.add_collider(s, personaggio, solido);
-    return solido;
-}
-
-// Pendii: se il centro del personaggio è sopra un pendio e sta scendendo (o è fermo), lo appoggiamo sulla linea 斜坡：如果角色中心在斜坡上方，并且在往下落（或站着），就把它放到斜线上 //
-function gestisci_pendii(s) {
-    sul_pendio = false;
-    let x = personaggio.geometry.x;
-    let fondo = personaggio.geometry.y + a_attuale / 2;   // i piedi 脚的位置 //
-    if (PP.physics.get_velocity_y(personaggio) < 0) {
-        return;   // sta saltando verso l'alto: non lo fermiamo 正在往上跳：不拦它 //
-    }
-    for (let i = 0; i < PENDII.length; i++) {
-        let p = PENDII[i];
-        if (x >= p.x0 && x <= p.x1) {
-            // altezza della linea sotto il centro del personaggio (proporzione) 角色中心正下方斜线的高度（按比例算） //
-            let y_linea = p.y0 + (p.y1 - p.y0) * (x - p.x0) / (p.x1 - p.x0);
-            // "-20": anche se è un po' sopra (quando scende il pendio camminando) "+40": o un po' sotto (quando cade veloce) "-20"：脚稍微高一点也算（走下坡时）"+40"：稍微低一点也算（掉得快时） //
-            if (fondo >= y_linea - 20 && fondo <= y_linea + 40) {
-                personaggio.geometry.y = y_linea - a_attuale / 2;
-                PP.physics.set_velocity_y(personaggio, 0);
-                sul_pendio = true;
-            }
-        }
-    }
+    // Un quadrato grande = 3 quadratini (120 = 3 x 40): usiamo la funzione che c'è già 一个大格 = 3 个小格（120 = 3 × 40）：直接用已有的函数 //
+    crea_solido_invisibile(s, colonna * 3, riga * 3, larghezza * 3, altezza * 3);
 }
 
 // Blocco di terreno del deserto: solido come crea_blocco, ma disegnato con i quadrati del deserto 沙漠地面块：和 crea_blocco 一样实心，但用沙漠地砖来画 //
@@ -569,27 +586,83 @@ function crea_blocco_deserto(s, colonna, riga, larghezza, altezza, bordo_sx, bor
     crea_terreno_deserto(s, colonna, riga, larghezza, altezza, true, bordo_sx, bordo_dx);
 }
 
+// ===== Sotterraneo 地下 =====
+
+// Muro di mattoni dietro a tutto il sotterraneo: dalla colonna 80 alla 122, dalla riga 4 alla 12 地下全部的砖墙背景：从第 80 列到第 122 列，从第 4 行到第 12 行 //
+// Il disegno è 64x32, ingrandito 3,75 volte = 240x120 (2 quadrati x 1) 小图 64×32，放大 3.75 倍 = 240×120（2 格宽 1 格高） //
+function crea_muro_sotterraneo(s) {
+    for (let x = 80 * QUADRATO; x < 122 * QUADRATO; x += 2 * QUADRATO) {
+        for (let y = 4 * QUADRATO; y < 12 * QUADRATO; y += QUADRATO) {
+            let mattoni = PP.assets.image.add(s, img_muro_sotterraneo, x, y, 0, 0);
+            mattoni.geometry.scale_x = SCALA_PIXEL;
+            mattoni.geometry.scale_y = SCALA_PIXEL;
+        }
+    }
+    // Il pezzo che mancava: colonna 122, riga 4, all'uscita (disegno 32x32 x 3,75 = 120) 补上缺的那一格：第 122 列第 4 行，出口那里（32×32 × 3.75 = 120） //
+    let angolo = PP.assets.image.add(s, img_muro_angolo, 122 * QUADRATO, 4 * QUADRATO, 0, 0);
+    angolo.geometry.scale_x = SCALA_PIXEL;
+    angolo.geometry.scale_y = SCALA_PIXEL;
+
+    // Ragnatele sul muro, sotto i tubi fissi e negli angoli in alto (in pixel del mondo) 墙上的蜘蛛网：挂在固定水管下面和上面的角落（世界像素） //
+    crea_ragnatela(s, 0, 122 * QUADRATO - 64, 4 * QUADRATO, false);   // angolo in alto a destra 右上角 //
+    crea_ragnatela(s, 0, 81 * QUADRATO, 4 * QUADRATO, true);          // angolo in alto a sinistra (girata) 左上角（左右翻转） //
+    crea_ragnatela(s, 1, 276 * QUADRATINO + 60, 27 * QUADRATINO, false);   // sotto il tubo della colonna 276 挂在第 276 列水管下面 //
+    crea_ragnatela(s, 1, 321 * QUADRATINO + 120, 23 * QUADRATINO, false);  // sotto il tubo della colonna 321 挂在第 321 列水管下面 //
+    crea_ragnatela(s, 2, 261 * QUADRATINO + 40, 25 * QUADRATINO, false);   // sotto il tubo della colonna 261 挂在第 261 列水管下面 //
+    crea_ragnatela(s, 3, 341 * QUADRATINO + 100, 24 * QUADRATINO, false);  // sotto il tubo della colonna 341 挂在第 341 列水管下面 //
+}
+
+// Una ragnatela: numero = quale disegno (0-3), x e y = angolo in alto a sinistra, girata = specchiata 一个蜘蛛网：numero 是第几张图（0～3），x、y 是左上角，girata 表示左右翻转 //
+function crea_ragnatela(s, numero, x, y, girata) {
+    let ragnatela = PP.assets.image.add(s, img_ragnatele[numero], x, y, 0, 0);
+    ragnatela.geometry.scale_x = SCALA_PIXEL;
+    ragnatela.geometry.scale_y = SCALA_PIXEL;
+    ragnatela.geometry.flip_x = girata;
+}
+
+// Disegna un tubo largo "larghezza_px" con l'angolo in alto a sinistra in (x, y) 画一根宽 larghezza_px 的水管，左上角在 (x, y) //
+// Nel disegno il tubo comincia 2 pixel più in basso (sopra ci sono solo i bordi): lo alziamo di 2 x 3,75, così il tubo è proprio sulla piattaforma
+// 小图里水管本体从第 2 行开始（上面只有接口的边）：往上挪 2 × 3.75，这样水管刚好和平台对齐 //
+function disegna_tubo(s, immagine, x, y, larghezza_px) {
+    let tubo = PP.assets.image.add(s, immagine, x, y - 2 * SCALA_PIXEL, 0, 0);
+    tubo.geometry.scale_x = larghezza_px / tubo.geometry.display_width;   // display_width all'inizio = larghezza del disegno 一开始 display_width = 小图的宽 //
+    tubo.geometry.scale_y = SCALA_PIXEL;
+    return tubo;
+}
+
+// Piattaforma fissa a forma di tubo (misure in quadratini, come crea_piattaforma_fissa) 水管样子的固定平台（按小格算，和 crea_piattaforma_fissa 一样） //
+function crea_tubo_fisso(s, colonna, riga, larghezza) {
+    crea_solido_invisibile(s, colonna, riga, larghezza, 1);   // la parte solida non si vede, si vede il tubo 实心部分看不见，看到的是水管 //
+    disegna_tubo(s, img_tubi[larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO);
+}
+
+// Piattaforma che si rompe, a forma di tubo 会碎的水管平台 //
+function crea_tubo_a_tempo(s, colonna, riga, larghezza) {
+    crea_piattaforma_a_tempo(s, colonna, riga, larghezza);
+    let p = piattaforme_a_tempo[piattaforme_a_tempo.length - 1];   // quella appena creata 刚刚创建的那个 //
+    p.visibility.hidden = true;
+    p.disegno = disegna_tubo(s, img_tubi[larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO);
+    p.larghezza = larghezza;
+}
+
 function crea_mappa(s) {
     // Zona del deserto: terreno disegnato con i quadrati del deserto 沙漠区：地面用沙漠地砖画 //
     // gli ultimi due valori: bordo a sinistra? bordo a destra? (dove c'è l'acqua) 最后两个值：左边有边吗？右边有边吗？（挨着水的地方） //
     crea_blocco_deserto(s,         0,  5,  8,  1, false, true);   
     crea_acqua(s,                  8,  5,  2,  1, "verde");   
     crea_blocco_deserto(s,        10,  5, 12,  1, true, true);   
-    // Scala del doppio salto: la parte solida è invisibile, si vede il disegno intero 二段跳台阶：实心部分是看不见的，看到的是整张画 //
-    // Le colonne con il pendio (13 e 18) non sono solide: lì ci pensa gestisci_pendii 有斜坡的列（13 和 18）不是实心的：那里交给 gestisci_pendii 处理 //
-    let gradino = crea_solido_px(s, 14 * QUADRATO, 4 * QUADRATO, 4 * QUADRATO, QUADRATO);
-    // I lati del gradino non bloccano: così salendo il pendio non si sbatte contro il bordo. PoliPhaser non ha questa funzione, usiamo Phaser 台阶的两侧不挡人：这样走上斜坡时不会撞到台阶边。PoliPhaser 没有这个功能，所以直接用 Phaser //
-    gradino.ph_obj.body.checkCollision.left = false;
-    gradino.ph_obj.body.checkCollision.right = false;
-    // Cima della scala: solida solo la colonna centrale (16) 台阶顶部：只有中间那一列（16）是整列实心的 //
-    crea_blocco_invisibile(s,     16,  1,  1,  3);   
-    // Colonne 15 e 17: solide da y 200 in giù; sopra c'è l'angolo smussato (pendio). Così il muro è alto 280 px e serve il doppio salto (un salto ~250 px) 第 15、17 列：从 y 200 往下是实心的，上面是斜角（斜坡）。这样墙高 280 像素，跳一次（约 250）上不去，必须二段跳 //
-    crea_solido_px(s, 15 * QUADRATO, 200, QUADRATO, 4 * QUADRATO - 200);
-    crea_solido_px(s, 17 * QUADRATO, 200, QUADRATO, 4 * QUADRATO - 200);
-    // Il disegno è largo 10 quadrati e alto 6: dalla colonna 11 alla 20, dalla riga 0 alla 5 这张画宽 10 格、高 6 格：从第 11 列到第 20 列，从第 0 行到第 5 行 //
-    let scala = PP.assets.image.add(s, img_deserto_doppio_salto, 11 * QUADRATO, 0, 0, 0);
-    scala.geometry.scale_x = SCALA_PIXEL;
-    scala.geometry.scale_y = SCALA_PIXEL;
+    // Scala del doppio salto, tutta a quadrati 二段跳的台阶，全部是方块 //
+    crea_blocco_deserto(s,        13,  4,  6,  1, true, true);
+    // Cima della scala alta 3 quadrati (360 px sopra il gradino): con un salto solo (~250 px) non ci si arriva, serve il doppio salto 台阶顶部高 3 格（比下面的台阶高 360 像素）：跳一次（约 250 像素）上不去，必须二段跳 //
+    crea_blocco_deserto(s,        15,  1,  3,  3, true, true);
+    // Dove un blocco poggia sull'altro il bordo non si deve vedere: sopra ci disegniamo sabbia normale, così sembrano un pezzo unico 两个方块叠在一起的地方不应该有边：在上面画普通的沙子，看起来就是连在一起的一整块 //
+    crea_terreno_deserto(s, 15, 4, 3, 1, false, false, false);   // sotto la cima (colonne 15-17) 高台下面（第 15～17 列） //
+    crea_terreno_deserto(s, 13, 5, 6, 1, false, false, false);   // sotto il gradino (colonne 13-18) 台阶下面（第 13～18 列） //
+    // Negli angoli dove il bordo in alto incontra il bordo laterale: quadrato con l'angolo scuro, così i bordi si collegano 上面的边和侧边相遇的角落：用带深色斜角的方块，让两条边连起来 //
+    quadrato_deserto(s, img_deserto_angolo_sx, 15, 4);   // sotto l'angolo sinistro della cima 高台左下角 //
+    quadrato_deserto(s, img_deserto_angolo_dx, 17, 4);   // sotto l'angolo destro della cima 高台右下角 //
+    quadrato_deserto(s, img_deserto_angolo_sx, 13, 5);   // sotto l'angolo sinistro del gradino 台阶左下角 //
+    quadrato_deserto(s, img_deserto_angolo_dx, 18, 5);   // sotto l'angolo destro del gradino 台阶右下角 //
     crea_acqua(s,                 22,  5, 16,  1, "verde");   
     crea_blocco_deserto(s,        38,  5,  4,  1, true, true);
     // Prima pozza allungata (da 4 a 8 quadrati): sotto la prima piattaforma che sprofonda 第一块水加长（4 格→8 格）：在第一个会下沉的平台下面 //
@@ -615,29 +688,29 @@ function crea_mappa(s) {
     crea_piattaforma_fissa(s,  96,  9, 6);
     crea_piattaforma_fissa(s, 107, 12, 3);
     crea_piattaforma_fissa(s, 216, 11, 12);
-    crea_piattaforma_fissa(s, 261, 24,  4);
-    crea_piattaforma_fissa(s, 276, 26,  6);
+    crea_tubo_fisso(s,        261, 24,  4);
+    crea_tubo_fisso(s,        276, 26,  6);
     // Piattaforma con la pozza: l'immagine è intera, ma è solida solo ai lati (dove non c'è acqua) 带水洼的平台：图片是完整的，但只有两边（没水的地方）是实心的 //
-    crea_immagine_piccola(s, img_piattaforma, 297, 29, 12, 1);   // immagine rosa intera 完整的粉色图片 //
+    disegna_tubo(s, img_tubo_acqua, 297 * QUADRATINO, 29 * QUADRATINO, 12 * QUADRATINO);   // tubo intero con l'acqua dentro 装着水的整根水管 //
     crea_solido_invisibile(s, 297, 29,  2, 1);                   // lato sinistro solido 左边实心 //
     crea_solido_invisibile(s, 307, 29,  2, 1);                   // lato destro solido 右边实心 //
-    crea_piattaforma_fissa(s, 321, 22,  6);
-    crea_piattaforma_fissa(s, 341, 23,  4);
+    crea_tubo_fisso(s,        321, 22,  6);
+    crea_tubo_fisso(s,        341, 23,  4);
 
     // Pozza un po' più corta: 8 quadratini, centrata sulla piattaforma 水洼稍微缩短：8 小格，放在平台正中间 //
-    crea_acqua_piccola(s, 299, 29,  8);   
+    crea_acqua_piccola(s, 299, 29,  8, true);   // true: l'acqua verde non si vede, c'è già quella del tubo true：绿色的水不显示，水管里已经画了水 //
 
     // Prima piattaforma che si rompe: divisa in 3 pezzi, ognuno si rompe da solo. Mentre sei sul secondo vedi rompersi il primo e capisci 第一组会碎的平台：拆成 3 块，每块各自碎。站在第二块上时能看到第一块碎掉，玩家就明白了 //
     // Sfalsate in altezza (basso, alto, basso): il giocatore deve saltare dall'una all'altra 高低错开（低、高、低）：玩家要从一块跳到下一块 //
     crea_piattaforma_a_tempo(s, 129,  9, 5);   // bassa: 240 px sopra il terreno, un salto basta 低：离地 240 像素，跳一次就够 //
     crea_piattaforma_a_tempo(s, 135,  6, 5);   // alta: 120 px più su della prima 高：比第一块高 120 像素 //
     crea_piattaforma_a_tempo(s, 141,  9, 5);   // di nuovo bassa: si scende 又变低：往下跳 //
-    crea_piattaforma_a_tempo(s, 268, 21, 5);
-    crea_piattaforma_a_tempo(s, 288, 23, 4);
-    crea_piattaforma_a_tempo(s, 315, 26, 3);
-    crea_piattaforma_a_tempo(s, 332, 26, 4);
-    crea_piattaforma_a_tempo(s, 333, 18, 4);
-    crea_piattaforma_a_tempo(s, 347, 27, 3);
+    crea_tubo_a_tempo(s,        268, 21, 5);
+    crea_tubo_a_tempo(s,        288, 23, 4);
+    crea_tubo_a_tempo(s,        315, 26, 3);
+    crea_tubo_a_tempo(s,        332, 26, 4);
+    crea_tubo_a_tempo(s,        333, 18, 4);
+    crea_tubo_a_tempo(s,        347, 27, 3);
 
     // Edificio: parte da riga -5 (cioè -600 px, il bordo alto del mondo) così non c'è spazio sopra per saltarci 厂房：从第 -5 行开始（-600 像素，世界的最上边），上面没有空隙，就跳不上去了 //
     crea_blocco(s, img_edificio, 76, -SPAZIO_SOPRA / QUADRATO, 51, 4 + SPAZIO_SOPRA / QUADRATO);
@@ -645,6 +718,8 @@ function crea_mappa(s) {
     // Tubo accorciato di un quadrato: la colonna 122 resta libera per salire dal sotterraneo 管子缩短一格：第 122 列空出来，才能从地下爬上来 //
     crea_tubo(s,                   123,  4,  8);      
     crea_blocco(s, img_terreno,    122,  5, 12,  1);      
+    // Terreno solo da vedere (senza fisica) sotto l'uscita del sotterraneo: dal sotterraneo non si vede più il vuoto azzurro a destra 地下出口下面只用来看的地面（没有碰撞）：在地下时右边不会再露出蓝色的空白 //
+    crea_superficie(s, img_terreno, 122 * QUADRATO, 6 * QUADRATO, 12 * QUADRATO, 6 * QUADRATO);
     crea_piattaforma_fissa(s, 381, 11, 12);               
     crea_acqua(s,                  134,  5,  3,  1, "verde");      
     crea_blocco(s, img_terreno,    137,  5, 24,  1);      
@@ -788,8 +863,7 @@ function gestisci_accovacciamento(s) {
 }
 
 function salta(s) {
-    // Sul pendio la fisica non vede il "pavimento", quindi lo controlliamo noi 在斜坡上物理引擎看不到“地面”，所以自己判断 //
-    if (PP.physics.is_on_ground(personaggio) || sul_pendio) {
+    if (PP.physics.is_on_ground(personaggio)) {
         salti = 0;
     }
 
@@ -818,7 +892,7 @@ function cammina(s) {
 function gestisci_pozze(s) {
     let vicino_a_una_pozza = false;
     pozza_attuale = null;   // all'inizio di ogni frame: non è in nessuna pozza 每一帧开始时先当作不在水里 //
-    let tempo_corrente = s.time ? s.time.now : Date.now();
+    let tempo_corrente = PP.timers.get_time(s);
 
     for (let i = 0; i < pozze.length; i++) {
         let pozza = pozze[i];
@@ -1087,18 +1161,13 @@ function crea_dialogo(s) {
     rettangolo_ui(s, x_riquadro, 520, 1250 - x_riquadro, 180, "0xC8C8C8");   // bordo 边框 //
     rettangolo_ui(s, x_riquadro + 4, 524, 1250 - x_riquadro - 8, 172, "0x000000");   // interno nero 黑色里面 //
 
-    if (CON_RITRATTO) {
-        // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
-        let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
-        ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
-        ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
-        ritratto.tile_geometry.scroll_factor_x = 0;
-        ritratto.tile_geometry.scroll_factor_y = 0;
-        elementi_dialogo.push(ritratto);
-    } else {
-        // Segnaposto: rettangolo nero grande come il ritratto (106 x 3 = 318, 126 x 3 = 378), appoggiato in basso 占位：和半身像一样大的黑色方块（106×3 = 318，126×3 = 378），贴着底部 //
-        rettangolo_ui(s, 20, 724 - 378, 318, 378, "0x000000");
-    }
+    // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
+    let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
+    ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
+    ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
+    ritratto.tile_geometry.scroll_factor_x = 0;
+    ritratto.tile_geometry.scroll_factor_y = 0;
+    elementi_dialogo.push(ritratto);
 
     // Targhetta con il nome, sopra il bordo del riquadro 名字牌，压在框的上边 //
     rettangolo_ui(s, x_riquadro + 70, 480, 190, 50, "0xC8C8C8");
@@ -1264,8 +1333,8 @@ function update(s) {
         aggiorna_camera(s);   // così la camera arriva già al checkpoint 这样镜头已经移到复活点 //
         return;
     }
-    // Se le vite sono finite: game over 如果血掉光了：游戏结束 //
-    if (vite <= 0) {
+    // Se le vite o l'acqua sono finite: game over 如果血掉光了，或者水喝光了：游戏结束 //
+    if (vite <= 0 || acqua <= 0) {
         inizia_game_over(s);
         return;
     }
@@ -1276,7 +1345,6 @@ function update(s) {
     if (stato_dialogo != "aperto") {
         gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
         cammina(s);
-        gestisci_pendii(s);   // prima di salta, così sul pendio si può saltare 在 salta 之前，这样在斜坡上也能跳 //
         salta(s);
     }
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
