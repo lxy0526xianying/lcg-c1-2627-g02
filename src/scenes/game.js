@@ -151,6 +151,7 @@ let animazione_attuale = "";   // quale animazione sta andando adesso 现在正�
 let direzione = 1;             // 1 = guarda a destra, -1 = guarda a sinistra 1 = 朝右，-1 = 朝左 //
 let era_a_terra = true;        // nel frame prima era a terra? (serve per capire quando atterra) 上一帧是不是在地上（用来判断什么时候落地） //
 let tempo_atterraggio = -1000; // quando è atterrato l'ultima volta 最后一次落地的时间 //
+let tempo_ultimo_a_terra = 0;  // l'ultima volta che toccava terra 最后一次碰到地面的时间 //
 const DURATA_ATTERRAGGIO = 270;   // l'animazione di atterraggio dura 0,27 secondi (4 fotogrammi a 15 al secondo) 落地动画 0.27 秒（4 帧，每秒 15 帧） //
 
 // Barra dell'acqua e cuori (disegni piccoli, ingranditi 5 volte) 水瓶和爱心（小图，放大 5 倍） //
@@ -491,13 +492,28 @@ function crea_ossa(s, colonna, riga, larghezza) {
     ossa_elenco.push(ossa);
 }
 
+// Il personaggio è sopra alle ossa? Più "largo" di sta_sopra: 角色是不是站在骨头上？比 sta_sopra 宽松： //
+// mentre le ossa scendono, il personaggio per un attimo si stacca (cade dietro di loro) e is_on_ground diventa false. 骨头往下沉时，角色会有一瞬间离开骨头（跟在后面往下掉），is_on_ground 会变成 false。 //
+// Se usassimo sta_sopra le ossa si fermerebbero e ripartirebbero ogni frame (tremolio). 如果用 sta_sopra，骨头会每一帧停一下、动一下（就会抽搐）。 //
+function sopra_le_ossa(ossa) {
+    let bordo_sx = personaggio.geometry.x - L_PERSONAGGIO / 2;
+    let bordo_dx = personaggio.geometry.x + L_PERSONAGGIO / 2;
+    let piedi = personaggio.geometry.y + a_attuale / 2;
+    let sopra = ossa.geometry.y;
+    let non_sale = PP.physics.get_velocity_y(personaggio) >= 0;   // se sta saltando verso l'alto non conta 正在往上跳就不算 //
+
+    return non_sale
+        && piedi >= sopra - 15 && piedi <= sopra + 5             // i piedi sono vicini al bordo alto (anche un po' staccati) 脚在骨头上边附近（离开一点点也算） //
+        && bordo_dx > ossa.geometry.x && bordo_sx < ossa.geometry.x + ossa.geometry.display_width;
+}
+
 // Ogni frame: le ossa scendono se ci sei sopra, risalgono se scendi 每一帧：站在上面骨头就下沉，离开就浮回来 //
 function aggiorna_ossa(s) {
     for (let i = 0; i < ossa_elenco.length; i++) {
         let ossa = ossa_elenco[i];
         let y_massima = ossa.y_iniziale + MAX_AFFONDA_OSSA;   // posizione più bassa 最低位置 //
 
-        if (sta_sopra(ossa)) {
+        if (sopra_le_ossa(ossa)) {
             // Il personaggio è sopra: affonda 角色站在上面：下沉 //
             if (ossa.geometry.y < y_massima) {
                 PP.physics.set_velocity_y(ossa, VEL_AFFONDA_OSSA);
@@ -893,8 +909,14 @@ function aggiorna_sprite_personaggio(s) {
     sprite_personaggio.geometry.flip_x = (direzione == -1);   // il disegno guarda a destra: a sinistra lo specchiamo 画是朝右的：朝左时左右翻转 //
 
     let si_muove = Math.abs(vel_x) > 20;
-    let a_terra = PP.physics.is_on_ground(personaggio);
     let adesso = PP.timers.get_time(s);
+    if (PP.physics.is_on_ground(personaggio)) {
+        tempo_ultimo_a_terra = adesso;
+    }
+    // "A terra" per l'animazione: anche se si è staccato da meno di 0,1 secondi (es. sulle ossa che affondano), 动画用的"在地上"：离开地面不到 0.1 秒也算（比如在下沉的骨头上）， //
+    // ma non se sta salendo (ha appena saltato) 但是正在往上（刚起跳）就不算 //
+    let sta_salendo = PP.physics.get_velocity_y(personaggio) < -100;
+    let a_terra = (adesso - tempo_ultimo_a_terra < 100) && !sta_salendo;
     // Nel frame prima era in aria e adesso è a terra: è appena atterrato 上一帧在空中、这一帧在地上：刚刚落地 //
     if (a_terra && !era_a_terra) {
         tempo_atterraggio = adesso;
@@ -1191,6 +1213,7 @@ function riporta_al_punto(s, punto) {
     personaggio.ph_obj.body.reset(punto.x, punto.y);
     PP.physics.set_velocity_x(personaggio, 0);
     PP.physics.set_velocity_y(personaggio, 0);
+    direzione = 1;   // riappare girato in avanti (verso destra) 复活时朝前（朝右） //
 
     // Le ossa tornano alla posizione di partenza, così si può riprovare 骨头回到原来的位置，玩家可以再试一次 //
     for (let i = 0; i < ossa_elenco.length; i++) {
