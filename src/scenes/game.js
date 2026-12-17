@@ -93,6 +93,10 @@ let img_tasto_e;
 let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
 let img_sfondo_inizio;
 let img_cartello_pericolo;   // cartello di pericolo prima dell'acqua tossica 毒水前面的危险警示牌 //
+let img_cartello_muoviti;    // cartello "PRESS ← ↑ → TO MOVE" vicino al punto di partenza 出生点旁边「按方向键移动」的提示牌 //
+let img_cartello_bevi;       // cartello "PRESS E TO DRINK" accanto alla prima pozza 第一个水坑旁边「按 E 喝水」的提示牌 //
+let img_cartello_salta;      // cartello "PRESS ↑ TO JUMP" prima della scala 台阶前面「按 ↑ 跳」的提示牌 //
+let img_cartello_abbassati;  // cartello "PRESS ↓ TO CROUCH" prima del primo tubo 第一根管子前面「按 ↓ 蹲」的提示牌 //
 let img_cartello_direzione;  // cartello con la freccia prima del tubo 管子前面的箭头指示牌 //   // sfondo della prima parte del livello 关卡第一段的背景 //
 
 // Sfondo 背景 //
@@ -104,7 +108,13 @@ let tasto_e_sprite;
 let img_casa_npc;   // casa del villager (disegno 96x96) 村民的房子（96×96 的小图） //
 const SCALA_PIXEL = QUADRATO / 32;   // 120 / 32 = 3,75: stessa grandezza dei pixel del villager 和村民一样大的像素块 //
 const COLONNA_VILLAGER = 63;   // colonna del villager: la casa si sposta insieme a lui 村民所在的列：房子跟着他一起移动 //
-let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi il tasto E non si mostra più 第一次喝水后变成 true：之后不再显示 E 键提示 //
+// ===== Finale 结尾 =====
+const TESTO_FINALE = "Finalmente... acqua pulita.\nForse c'è ancora speranza.";   // pensiero all'oasi (provvisorio) 到绿洲时的想法（临时） //
+let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi il tasto E non si mostra più 第一次喝水后变成 true：之后不再显示 E 键 //
+let elementi_popup = [];       // riquadro + testo del messaggio 提示框 + 文字 //
+let testo_popup;
+let tempo_fine_popup = 0;      // quando il messaggio sparisce 提示什么时候消失 //
+let finale_mostrato = false;   // il pensiero finale appare una volta sola 结尾的想法只出现一次 //
 
 const X_INIZIO_SOTTERRANEO = 81 * QUADRATO;    
 const X_FINE_SOTTERRANEO   = 122 * QUADRATO;   
@@ -131,6 +141,18 @@ let img_deserto_sinistra;   // bordo laterale sinistro 左边的侧边 //
 let img_deserto_destra;     // bordo laterale destro 右边的侧边 //
 let img_deserto_angolo_sx;  // sabbia con l'angolo scuro in alto a sinistra 左上角有深色斜角的沙子 //
 let img_deserto_angolo_dx;  // sabbia con l'angolo scuro in alto a destra 右上角有深色斜角的沙子 //
+let img_luce;                // lampada che lampeggia (22 fotogrammi da 128x128, ognuno dura 0,1 s) 会闪的灯（22 帧，每帧 128×128，每帧 0.1 秒） //
+let img_buio;                // colore nero per scurire il sotterraneo 用来把地下变暗的黑色 //
+const BUIO_SOTTERRANEO = 0.55;   // quanto è scuro il sotterraneo (0 = normale, 1 = nero) 地下有多暗（0 = 正常，1 = 全黑） //
+// Lampade appese al soffitto del sotterraneo: il cono di luce arriva fino a un tubo e lo illumina 挂在地下天花板上的灯：光锥一直照到下面的水管上 //
+// [colonna del tubo, riga del tubo, quanto più a destra (px)] —— in quadratini, come in crea_mappa [水管的列, 水管的行, 往右多少像素] —— 用小格，和 crea_mappa 一样 //
+const LUCI = [
+    [261, 24, 80],    // tubo dritto 直管 //
+    [288, 23, 80],    // tubo che si rompe 会碎的水管 //
+    [321, 22, 100],   // tubo a gomito 弯管 //
+    [341, 23, 60]     // tubo lungo 长弯管 //
+];
+const ALTEZZA_CONO = 106;   // il cono di luce nel disegno è alto 106 pixel 图里的光锥高 106 像素 //
 let img_muro_angolo;        // pezzo di muro con la ragnatela, all'uscita del sotterraneo 地下出口那格带蜘蛛网的墙 //
 
 // Sotterraneo: muro, tubi (piattaforme) e ragnatele. Disegni piccoli ingranditi 3,75 volte, come il deserto 地下：墙、水管（平台）和蜘蛛网。小图放大 3.75 倍，和沙漠一样 //
@@ -158,6 +180,9 @@ const DURATA_ATTERRAGGIO = 270;   // l'animazione di atterraggio dura 0,27 secon
 const SCALA_HUD = 5;
 let img_fiala, img_acqua_hud, img_acqua_vuota, img_cuore_vuoto, img_cuore_pieno, img_cuore_mezzo;
 let elementi_hud = [];   // tutti i pezzi della barra, per mostrarli o nasconderli insieme 血条水条的所有部件，一起显示或隐藏 //
+// Piattaforme della città: pavimento e ringhiera, in due larghezze (3 e 6 quadratini) 城市平台：底面和扶手，两种宽度（3 和 6 小格） //
+let img_citta_base = {};
+let img_citta_ringhiera = {};
 let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
 let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
@@ -182,11 +207,20 @@ let elementi_game_over = [];       // sfondo nero e scritte 黑色背景和文�
 function preload(s) {
     img_cartello_pericolo = PP.assets.image.load(s, "./assets/images/dangersign.png");
     img_cartello_direzione = PP.assets.image.load(s, "./assets/images/directionsign.png");
+    img_cartello_muoviti = PP.assets.image.load(s, "./assets/images/cartello_muoviti.png");
+    img_cartello_bevi = PP.assets.image.load(s, "./assets/images/cartello_bevi.png");
+    img_cartello_salta = PP.assets.image.load(s, "./assets/images/cartello_salta.png");
+    img_cartello_abbassati = PP.assets.image.load(s, "./assets/images/cartello_abbassati.png");
     img_sfondo_inizio = PP.assets.image.load(s, "./assets/images/sfondo_inizio.png");
     img_terreno = PP.assets.image.load(s, "./assets/images/testterrano.png");   
     img_verde = PP.assets.image.load_color(s, "0x76B08A", 120, 120);  
     img_piattaforma = PP.assets.image.load_color(s, "0xE36BD6", 120, 40);
     img_piattaforma_tempo = PP.assets.image.load_color(s, "0x9C60F6", 40, 40);
+    // Piattaforme della città (disegni 64x7 e 32x7, ingranditi 3,75 = 240 e 120 px) 城市平台（小图 64×7 和 32×7，放大 3.75 倍 = 240 和 120 像素） //
+    img_citta_base[6] = PP.assets.image.load(s, "./assets/images/citta_base_6.png");
+    img_citta_base[3] = PP.assets.image.load(s, "./assets/images/citta_base_3.png");
+    img_citta_ringhiera[6] = PP.assets.image.load(s, "./assets/images/citta_ringhiera_6.png");
+    img_citta_ringhiera[3] = PP.assets.image.load(s, "./assets/images/citta_ringhiera_3.png");
     // Spritesheet del villager: 2 fotogrammi da 120x120 村民的精灵图：2 帧，每帧 120×120 //
     img_villager = PP.assets.sprite.load_spritesheet(s, "./assets/images/NPC.png", 120, 120);
     img_tubo = PP.assets.image.load_color(s, "0x8EAB4E", 120, 120);
@@ -211,6 +245,8 @@ function preload(s) {
     // Sotterraneo 地下 //
     img_muro_sotterraneo = PP.assets.image.load(s, "./assets/images/muro_sotterraneo.png");
     img_muro_angolo = PP.assets.image.load(s, "./assets/images/muro_angolo.png");
+    img_luce = PP.assets.sprite.load_spritesheet(s, "./assets/images/luce.png", 128, 128);
+    img_buio = PP.assets.image.load_color(s, "0x000000", 40, 40);
     // Per ogni tipo e ogni larghezza (3-6): tubo intero e le due metà, es. "tubo_gomito_4.png" 每种水管、每种宽度（3～6）：整根和两半截，比如 "tubo_gomito_4.png" //
     for (let i = 0; i < TIPI_TUBO.length; i++) {
         let tipo = TIPI_TUBO[i];
@@ -254,6 +290,14 @@ function crea_cartello(s, immagine, colonna, riga) {
     PP.assets.image.add(s, immagine, colonna * QUADRATO, riga * QUADRATO, 0, 0);
 }
 
+// Cartello con i comandi: x = centro, appoggiato sul terreno. Ingrandito 2,5 = 160x160 操作提示牌：x 是中心，立在地面上。放大 2.5 倍 = 160×160 //
+const SCALA_CARTELLI = 2.5;   // più grande = numero più alto 数字越大，牌子越大 //
+function crea_cartello_comandi(s, immagine, x) {
+    let cartello = PP.assets.image.add(s, immagine, x, Y_TERRENO, 0.5, 1);   // pivot (0.5, 1) = in basso al centro 锚点 (0.5, 1) = 底部中间 //
+    cartello.geometry.scale_x = SCALA_CARTELLI;
+    cartello.geometry.scale_y = SCALA_CARTELLI;
+}
+
 function create(s) {
     crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
     crea_muro_sotterraneo(s);   // anche il muro del sotterraneo sta dietro a tutto 地下的墙也在所有东西后面 //
@@ -261,6 +305,11 @@ function create(s) {
     crea_cartello(s, img_cartello_pericolo, 152, 4);
     // Cartello con la freccia prima del tubo: indica di andare avanti (abbassandosi) 管子前面的箭头牌：提示往前走（蹲下钻过去） //
     crea_cartello(s, img_cartello_direzione, 70, 4);
+    // Cartelli con i comandi (disegni 64x64): il palo appoggiato a terra 操作提示牌（64×64 的图）：柱子立在地上 //
+    crea_cartello_comandi(s, img_cartello_muoviti, 420);   // vicino al punto di partenza 出生点旁边 //
+    crea_cartello_comandi(s, img_cartello_bevi, 760);      // prima della prima pozza (colonne 8-9, da x 960) 第一个水坑前面（第 8～9 列，从 x 960 开始） //
+    crea_cartello_comandi(s, img_cartello_salta, 1380);    // dopo la prima pozza, prima della scala (colonna 13, da x 1560) 第一个水坑后面、台阶前面（第 13 列，从 x 1560 开始） //
+    crea_cartello_comandi(s, img_cartello_abbassati, 8240);   // prima del cartello con la freccia (x 8400) e del primo tubo (colonna 72) 箭头牌（x 8400）和第一根管子（第 72 列）前面 //
     crea_casa_npc(s, COLONNA_VILLAGER);   // prima del villager, così la casa sta dietro di lui 在村民之前创建，房子就在他后面 //
     crea_villager(s, COLONNA_VILLAGER, 4);   // davanti al muro chiaro della casa 站在房子浅色的墙前面 //   
     crea_casa(s, 140, 3, 1, 2);   
@@ -278,6 +327,7 @@ function create(s) {
     // Tasto E per parlare con il villager (separato da quello dell'acqua) 和村民对话用的 E 键（和喝水的分开） //
     tasto_e_npc = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
     tasto_e_npc.visibility.hidden = true;
+    crea_popup(s);       // prima del dialogo e del game over, così loro stanno sopra 在对话框和游戏结束之前创建，它们会盖在上面 //
     crea_dialogo(s);
     crea_game_over(s);   // per ultimo, così sta sopra a tutto (anche al dialogo) 最后创建，这样在所有东西上面（包括对话框） //
 
@@ -323,8 +373,38 @@ function crea_blocco(s, immagine, colonna, riga, larghezza, altezza) {
 
 function crea_piattaforma_fissa(s, colonna, riga, larghezza) {
     let piattaforma = crea_rettangolo(s, img_piattaforma, colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, QUADRATINO);
+    piattaforma.visibility.hidden = true;   // la parte solida non si vede, si vede il disegno della città 实心部分看不见，看到的是城市平台的图 //
     PP.physics.add(s, piattaforma, PP.physics.type.STATIC);
     PP.physics.add_collider(s, personaggio, piattaforma);
+    disegna_piattaforma_citta(s, colonna, riga, larghezza);
+}
+
+// Disegna una piattaforma della città a pezzi da 6 quadratini (e uno da 3 se avanza): 用 6 小格的段拼城市平台（剩下 3 格就用 3 格的段）： //
+// es. larghezza 12 = 6 + 6, larghezza 9 = 6 + 3. La larghezza deve essere un multiplo di 3 例如宽 12 = 6 + 6，宽 9 = 6 + 3。宽度要是 3 的倍数 //
+function disegna_piattaforma_citta(s, colonna, riga, larghezza) {
+    let c = colonna;
+    let resto = larghezza;   // quanti quadratini mancano da disegnare 还剩几个小格没画 //
+    while (resto > 0) {
+        let pezzo = 6;
+        if (resto < 6) {
+            pezzo = 3;
+        }
+        let x = c * QUADRATINO;
+        let y = riga * QUADRATINO;   // il bordo alto della piattaforma, dove appoggia il personaggio 平台的上边，也就是角色踩的地方 //
+
+        // Pavimento: il bordo alto del disegno è dove si cammina 底面：图片的上边就是走路的地方 //
+        let base = PP.assets.image.add(s, img_citta_base[pezzo], x, y, 0, 0);
+        base.geometry.scale_x = SCALA_PIXEL;
+        base.geometry.scale_y = SCALA_PIXEL;
+
+        // Ringhiera: appoggiata sopra il pavimento (pivot in basso). È creata dopo il personaggio, quindi gli sta davanti 扶手：放在底面上面（锚点在下边）。它比角色后创建，所以挡在角色前面 //
+        let ringhiera = PP.assets.image.add(s, img_citta_ringhiera[pezzo], x, y, 0, 1);
+        ringhiera.geometry.scale_x = SCALA_PIXEL;
+        ringhiera.geometry.scale_y = SCALA_PIXEL;
+
+        c += pezzo;
+        resto -= pezzo;
+    }
 }
 
 function crea_piattaforma_a_tempo(s, colonna, riga, larghezza) {
@@ -657,6 +737,30 @@ function crea_muro_sotterraneo(s) {
     crea_ragnatela(s, 1, 321 * QUADRATINO + 120, 23 * QUADRATINO, false);  // sotto il tubo della colonna 321 挂在第 321 列水管下面 //
     crea_ragnatela(s, 2, 261 * QUADRATINO + 40, 25 * QUADRATINO, false);   // sotto il tubo della colonna 261 挂在第 261 列水管下面 //
     crea_ragnatela(s, 3, 341 * QUADRATINO + 100, 24 * QUADRATINO, false);  // sotto il tubo della colonna 341 挂在第 341 列水管下面 //
+
+    // Buio: un rettangolo nero semitrasparente sopra il muro (ma sotto a personaggio e piattaforme) 变暗：在墙上面盖一个半透明的黑色矩形（但在角色和平台下面） //
+    let buio = crea_rettangolo(s, img_buio, 80 * QUADRATO, 4 * QUADRATO, 44 * QUADRATO, A_LIVELLO + PROFONDITA_CADUTA - 4 * QUADRATO);
+    buio.visibility.alpha = BUIO_SOTTERRANEO;
+
+    // Lampade sul soffitto (riga 4), sopra al buio così si vedono bene 灯在天花板上（第 4 行），在变暗层上面，所以会很亮 //
+    for (let i = 0; i < LUCI.length; i++) {
+        let x = LUCI[i][0] * QUADRATINO + LUCI[i][2];
+        let y_tubo = LUCI[i][1] * QUADRATINO;   // bordo alto del tubo 水管的上边 //
+        crea_luce(s, x, 4 * QUADRATO, y_tubo);
+    }
+}
+
+// Una lampada che lampeggia. x = centro, y = soffitto (la lampadina è in alto al centro del disegno), 一盏会闪的灯。x 是中心，y 是天花板（灯泡在图的上方中间）， //
+// y_fine = dove deve arrivare la luce: allunghiamo il disegno in verticale così il cono finisce lì y_fine = 光要照到的地方：把图竖着拉长，让光锥正好在那里结束 //
+function crea_luce(s, x, y, y_fine) {
+    let luce = PP.assets.sprite.add(s, img_luce, x, y, 0.5, 0);
+    luce.geometry.scale_x = SCALA_PIXEL;   // 128 x 3,75 = 480 px //
+    luce.geometry.scale_y = (y_fine - y) / ALTEZZA_CONO;
+    // 22 fotogrammi a 10 al secondo = il ciclo dura 2,2 secondi, poi ricomincia 22 帧，每秒 10 帧 = 一轮 2.2 秒，然后重新开始 //
+    PP.assets.sprite.animation_add(luce, "lampeggia", 0, 21, 10, -1);
+    PP.assets.sprite.animation_play(luce, "lampeggia");
+    // Fusione "ADD" di Phaser (PoliPhaser non ce l'ha): la luce schiarisce i colori sotto, come una luce vera Phaser 的 "ADD" 混合（PoliPhaser 没有）：光会把下面的颜色变亮，像真的光一样 //
+    luce.ph_obj.setBlendMode(Phaser.BlendModes.ADD);
 }
 
 // Una ragnatela: numero = quale disegno (0-3), x e y = angolo in alto a sinistra, girata = specchiata 一个蜘蛛网：numero 是第几张图（0～3），x、y 是左上角，girata 表示左右翻转 //
@@ -699,6 +803,7 @@ function crea_mappa(s) {
     // gli ultimi due valori: bordo a sinistra? bordo a destra? (dove c'è l'acqua) 最后两个值：左边有边吗？右边有边吗？（挨着水的地方） //
     crea_blocco_deserto(s,         0,  5,  8,  1, false, true);   
     crea_acqua(s,                  8,  5,  2,  1, "verde");   
+    pozze[pozze.length - 1].prima = true;   // la prima pozza: solo qui appare la E sopra la testa 第一个水坑：只有这里头上会出现 E //
     crea_blocco_deserto(s,        10,  5, 12,  1, true, true);   
     // Scala del doppio salto, tutta a quadrati 二段跳的台阶，全部是方块 //
     crea_blocco_deserto(s,        13,  4,  6,  1, true, true);
@@ -1070,23 +1175,25 @@ function gestisci_pozze(s) {
         let bevibile = pozza.tipo != "tossica";
 
         if (bevibile && sulla_riva && vicino_x) {
-            if (acqua < ACQUA_MAX) {
+            let puo_bere = acqua < ACQUA_MAX;   // con l'acqua piena non serve bere 水是满的就不用喝 //
+
+            if (puo_bere) {
                 vicino_a_una_pozza = true;
                 
                 // Il tasto E appare sopra la testa del personaggio E 图标出现在角色头顶 //
                 tasto_e_sprite.geometry.x = pers_x;
                 tasto_e_sprite.geometry.y = pers_y - a_attuale / 2 - 40;
-                // Il suggerimento appare solo finché il giocatore non ha mai bevuto (tutorial) 只在玩家还没喝过水的时候显示提示（相当于教学） //
-                if (!ha_gia_bevuto) {
+                // La E appare solo nella prima pozza e solo finché non ha mai bevuto 只在第一个水坑、而且还没喝过水时显示 E //
+                if (pozza.prima && !ha_gia_bevuto) {
                     tasto_e_sprite.visibility.hidden = false;    // mostra 显示
                 }
             }
 
             // Se il giocatore preme "E", ricarica l'acqua e nasconde subito il tasto
-            if (PP.interactive.kb.is_key_just_down(s, TASTO_E) && acqua < ACQUA_MAX) {
+            if (PP.interactive.kb.is_key_just_down(s, TASTO_E) && puo_bere) {
                 acqua = ACQUA_MAX;
                 aggiorna_barra_acqua();
-                ha_gia_bevuto = true;   // ha imparato a bere: il suggerimento non serve più 学会喝水了：以后不再需要提示 //
+                ha_gia_bevuto = true;   // ha imparato a bere: la E non serve più 学会喝水了：以后不再显示 E //
                 // Solo l'acqua verde toglie mezza vita; l'oasi no 只有绿水喝了扣半条命，绿洲水不扣 //
                 if (pozza.tipo == "verde") {
                     vite = Math.max(0, vite - 0.5);   // senza scendere sotto 0 最少扣到 0 //
@@ -1127,6 +1234,12 @@ function gestisci_pozze(s) {
             }
             // Oasi: si affonda, ma non fa male 绿洲水：会沉下去，但不扣血 //
         }
+
+        // Arrivato all'oasi (sulla riva o dentro): appare il pensiero finale, una volta sola 到了绿洲（岸上或水里）：出现结尾的想法，只出现一次 //
+        if (pozza.tipo == "oasi" && !finale_mostrato && vicino_x && (sulla_riva || (dentro_x && dentro_y))) {
+            finale_mostrato = true;
+            mostra_popup(s, TESTO_FINALE, 6000);
+        }
     }
 
     // Se non siamo vicini a nessuna pozza o l'acqua è piena, nasconde il tasto E
@@ -1166,6 +1279,7 @@ function morte(s) {
     aggiorna_barra_acqua();
     tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
     ripristina_piattaforme_a_tempo();
+    finale_mostrato = false;   // si ricomincia: il pensiero finale potrà apparire di nuovo 重新开始：结尾的想法可以再出现 //
     // Dopo il game over si può parlare di nuovo con il villager (una volta) game over 之后，可以再和村民对话一次 //
     if (stato_dialogo == "finito") {
         stato_dialogo = "libero";
@@ -1471,6 +1585,42 @@ function gestisci_dialogo(s) {
     }
 }
 
+// ===== Messaggio (popup) 提示框 =====
+
+// Riquadro nero in alto, fermo sullo schermo. Da x 320 a 1180, così non copre le barre a sinistra 上方的黑色框，固定在屏幕上。从 x 320 到 1180，不会挡住左边的血量条和水量条 //
+function crea_popup(s) {
+    let sfondo = PP.shapes.rectangle_add(s, 750, 80, 860, 110, "0x000000", 0.85);
+    testo_popup = PP.shapes.text_styled_add(s, 750, 80, "", 24, "monospace", "normal", "0xFFFFFF", null, 0.5, 0.5);
+    elementi_popup = [sfondo, testo_popup];
+    for (let i = 0; i < elementi_popup.length; i++) {
+        elementi_popup[i].tile_geometry.scroll_factor_x = 0;
+        elementi_popup[i].tile_geometry.scroll_factor_y = 0;
+        elementi_popup[i].visibility.hidden = true;
+    }
+}
+
+// Mostra un messaggio per "durata" millisecondi 显示一条提示，持续 durata 毫秒 //
+function mostra_popup(s, testo, durata) {
+    PP.shapes.text_change(testo_popup, testo);
+    for (let i = 0; i < elementi_popup.length; i++) {
+        elementi_popup[i].visibility.hidden = false;
+    }
+    tempo_fine_popup = PP.timers.get_time(s) + durata;
+}
+
+function nascondi_popup() {
+    for (let i = 0; i < elementi_popup.length; i++) {
+        elementi_popup[i].visibility.hidden = true;
+    }
+}
+
+// Ogni frame: quando il tempo è finito il messaggio sparisce 每一帧：时间到了提示就消失 //
+function aggiorna_popup(s) {
+    if (PP.timers.get_time(s) > tempo_fine_popup) {
+        nascondi_popup();
+    }
+}
+
 // ===== Game over 游戏结束 =====
 
 // Crea la schermata nera con le scritte bianche (nascosta) 创建黑色背景、白色文字的画面（先隐藏） //
@@ -1497,6 +1647,7 @@ function mostra_game_over(visibile) {
 // Le vite sono finite: prima la camera si avvicina al personaggio, che resta fermo 血掉光了：先让镜头拉近角色，角色停住不动 //
 function inizia_game_over(s) {
     game_over = true;
+    nascondi_popup();
     fase_game_over = "focus";
     tempo_game_over = PP.timers.get_time(s);
     PP.physics.set_velocity_x(personaggio, 0);
@@ -1556,6 +1707,7 @@ function update(s) {
         cammina(s);
         salta(s);
     }
+    aggiorna_popup(s);
     gestisci_pozze(s);    // prima le pozze, così la camera sa se il personaggio è in acqua 先检查水，镜头才知道角色在不在水里 //
     gestisci_caduta_vuoto(s);
     aggiorna_camera(s); 
