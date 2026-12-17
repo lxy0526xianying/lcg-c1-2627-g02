@@ -183,6 +183,10 @@ let elementi_hud = [];   // tutti i pezzi della barra, per mostrarli o nasconder
 // Piattaforme della città: pavimento e ringhiera, in due larghezze (3 e 6 quadratini) 城市平台：底面和扶手，两种宽度（3 和 6 小格） //
 let img_citta_base = {};
 let img_citta_ringhiera = {};
+// Piattaforma vecchia e arrugginita della città (quella che si rompe): disegno 48x14 con ringhiera e pavimento, più le due metà 城市里旧的、生锈的平台（会碎的那种）：48×14 的图，扶手和底面在一起，还有左右两半 //
+let img_citta_vecchia;
+let img_citta_vecchia_sx;
+let img_citta_vecchia_dx;
 let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
 let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
@@ -221,6 +225,9 @@ function preload(s) {
     img_citta_base[3] = PP.assets.image.load(s, "./assets/images/citta_base_3.png");
     img_citta_ringhiera[6] = PP.assets.image.load(s, "./assets/images/citta_ringhiera_6.png");
     img_citta_ringhiera[3] = PP.assets.image.load(s, "./assets/images/citta_ringhiera_3.png");
+    img_citta_vecchia = PP.assets.image.load(s, "./assets/images/citta_vecchia.png");
+    img_citta_vecchia_sx = PP.assets.image.load(s, "./assets/images/citta_vecchia_sx.png");
+    img_citta_vecchia_dx = PP.assets.image.load(s, "./assets/images/citta_vecchia_dx.png");
     // Spritesheet del villager: 2 fotogrammi da 120x120 村民的精灵图：2 帧，每帧 120×120 //
     img_villager = PP.assets.sprite.load_spritesheet(s, "./assets/images/NPC.png", 120, 120);
     img_tubo = PP.assets.image.load_color(s, "0x8EAB4E", 120, 120);
@@ -451,13 +458,13 @@ function rompi_piattaforma(s, p) {
         let cy = p.geometry.y + altezza / 2;
         let pezzo;
         if (p.disegno) {
-            // Tubo: le due metà del disegno 水管：用小图的左右两半 //
+            // Tubo o piattaforma vecchia: le due metà del disegno (p.img_sx e p.img_dx) 水管或旧平台：用小图的左右两半（p.img_sx 和 p.img_dx） //
             p.disegno.visibility.hidden = true;
-            let immagine = img_tubi_sx[p.tipo_tubo][p.larghezza];
+            let immagine = p.img_sx;
             if (k == 1) {
-                immagine = img_tubi_dx[p.tipo_tubo][p.larghezza];
+                immagine = p.img_dx;
             }
-            cy = p.disegno.geometry.y + p.disegno.geometry.display_height / 2;   // centro del disegno del tubo 水管图片的中心 //
+            cy = p.disegno.geometry.y + p.disegno.geometry.display_height / 2;   // centro del disegno 图片的中心 //
             pezzo = PP.assets.image.add(s, immagine, cx, cy, 0.5, 0.5);
             pezzo.geometry.scale_x = meta / pezzo.geometry.display_width;
             pezzo.geometry.scale_y = SCALA_PIXEL;
@@ -794,8 +801,23 @@ function crea_tubo_a_tempo(s, colonna, riga, larghezza, tipo) {
     let p = piattaforme_a_tempo[piattaforme_a_tempo.length - 1];   // quella appena creata 刚刚创建的那个 //
     p.visibility.hidden = true;
     p.disegno = disegna_tubo(s, img_tubi[tipo][larghezza], colonna * QUADRATINO, riga * QUADRATINO, larghezza * QUADRATINO, RIGHE_SOPRA_TUBO[tipo]);
-    p.larghezza = larghezza;
-    p.tipo_tubo = tipo;   // serve per scegliere le due metà quando si rompe 碎掉时用来选对应的两半截 //
+    // Le due metà da usare quando si rompe 碎掉时用的左右两半 //
+    p.img_sx = img_tubi_sx[tipo][larghezza];
+    p.img_dx = img_tubi_dx[tipo][larghezza];
+}
+
+// Piattaforma della città che si rompe: vecchia e arrugginita. Larga 4,5 quadratini = 180 px (48 x 3,75) 城市里会碎的平台：又旧又生锈。宽 4.5 小格 = 180 像素（48 × 3.75） //
+function crea_piattaforma_vecchia(s, colonna, riga) {
+    crea_piattaforma_a_tempo(s, colonna, riga, 4.5);
+    let p = piattaforme_a_tempo[piattaforme_a_tempo.length - 1];   // quella appena creata 刚刚创建的那个 //
+    p.visibility.hidden = true;   // la parte solida non si vede 实心部分看不见 //
+    // Disegno: la ringhiera è alta 7 pixel sopra al pavimento (7 x 3,75 = 26,25 px), così si cammina sul pavimento 图：扶手在底面上方 7 像素（7 × 3.75 = 26.25 像素），这样角色走在底面上 //
+    // Creato dopo il personaggio, quindi la ringhiera gli sta davanti 比角色后创建，所以扶手挡在角色前面 //
+    p.disegno = PP.assets.image.add(s, img_citta_vecchia, colonna * QUADRATINO, riga * QUADRATINO - 7 * SCALA_PIXEL, 0, 0);
+    p.disegno.geometry.scale_x = SCALA_PIXEL;
+    p.disegno.geometry.scale_y = SCALA_PIXEL;
+    p.img_sx = img_citta_vecchia_sx;
+    p.img_dx = img_citta_vecchia_dx;
 }
 
 function crea_mappa(s) {
@@ -859,9 +881,9 @@ function crea_mappa(s) {
 
     // Prima piattaforma che si rompe: divisa in 3 pezzi, ognuno si rompe da solo. Mentre sei sul secondo vedi rompersi il primo e capisci 第一组会碎的平台：拆成 3 块，每块各自碎。站在第二块上时能看到第一块碎掉，玩家就明白了 //
     // Sfalsate in altezza (basso, alto, basso): il giocatore deve saltare dall'una all'altra 高低错开（低、高、低）：玩家要从一块跳到下一块 //
-    crea_piattaforma_a_tempo(s, 129,  9, 5);   // bassa: 240 px sopra il terreno, un salto basta 低：离地 240 像素，跳一次就够 //
-    crea_piattaforma_a_tempo(s, 135,  6, 5);   // alta: 120 px più su della prima 高：比第一块高 120 像素 //
-    crea_piattaforma_a_tempo(s, 141,  9, 5);   // di nuovo bassa: si scende 又变低：往下跳 //
+    crea_piattaforma_vecchia(s, 129,  9);   // bassa: 240 px sopra il terreno, un salto basta 低：离地 240 像素，跳一次就够 //
+    crea_piattaforma_vecchia(s, 135,  6);   // alta: 120 px più su della prima 高：比第一块高 120 像素 //
+    crea_piattaforma_vecchia(s, 141,  9);   // di nuovo bassa: si scende 又变低：往下跳 //
     crea_tubo_a_tempo(s,        268, 21, 5, "gomito");
     crea_tubo_a_tempo(s,        288, 23, 4, "dritto");
     crea_tubo_a_tempo(s,        315, 26, 3, "lungo");
