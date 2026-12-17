@@ -132,6 +132,25 @@ const FRASI_VILLAGER = [
     "Ut enim ad minim veniam, quis nostrud\nexercitation ullamco laboris nisi ut\naliquip ex ea commodo consequat.",
     "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
 ];
+// Secondo NPC: la casa scura in cui si aprono due occhi 第二个 NPC：黑房子，里面会睁开一双眼睛 //
+const COLONNA_CASA_OCCHI = 141;     // colonna dell'angolo sinistro della casa 房子左边在第几列 //
+const NOME_OCCHI = "???";
+const FRASI_OCCHI = [
+    "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
+    "Ut enim ad minim veniam, quis nostrud\nexercitation ullamco laboris nisi ut\naliquip ex ea commodo consequat.",
+    "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
+];
+const DURATA_OCCHI = 500;           // aprire o chiudere gli occhi: 3 fotogrammi a 6 al secondo = 0,5 secondi 睁眼或闭眼：3 帧，每秒 6 帧 = 0.5 秒 //
+const SCALA_RITRATTO_OCCHI = 12;    // il ritratto degli occhi 26x20 diventa 312x240 眼睛头像 26×20 放大成 312×240 //
+let img_casa_occhi;                 // casa con gli occhi: 5 fotogrammi da 96x96 有眼睛的房子：5 帧，每帧 96×96 //
+let img_ritratto_occhi;
+let casa_occhi;                     // lo sprite della casa 房子的精灵 //
+// Le informazioni di ogni NPC (nome, frasi, dove si trova...). Si riempiono in prepara_npc 每个 NPC 的信息（名字、句子、位置……），在 prepara_npc 里填好 //
+let npc_villager;
+let npc_occhi;
+let npc_attuale = null;             // con quale NPC si sta parlando 正在和哪个 NPC 对话 //
+let tempo_dialogo = 0;              // quando sono partiti gli occhi (0 = non ancora) 眼睛动画什么时候开始的（0 = 还没开始） //
+let testo_nome;                     // il nome nella targhetta (cambia a seconda dell'NPC) 名字牌上的名字（根据 NPC 改变） //
 let img_ritratto;
 let img_deserto_sopra;
 let img_deserto_sopra_sx;
@@ -190,7 +209,9 @@ let img_citta_vecchia_dx;
 let img_tubo_acqua;     // tubo aperto con l'acqua dentro (la piattaforma con la pozza) 装着水的开口水管（带水洼的平台） //
 let img_ragnatele = [];
 let villager_npc;                  // lo sprite del villager 村民的精灵 //
-let stato_dialogo = "libero";      // "libero" = si può parlare, "aperto" = dialogo in corso, "finito" = già parlato (torna "libero" dopo il game over) "libero" 可以对话，"aperto" 正在对话，"finito" 已经对话过了（game over 后变回 "libero"） //
+// "libero" = nessun dialogo, "apertura" = la camera si avvicina (e gli occhi si aprono), "aperto" = si leggono le frasi, "chiusura" = gli occhi si chiudono 对话的阶段： //
+// "libero" 没有对话，"apertura" 镜头拉近（眼睛睁开），"aperto" 在读句子，"chiusura" 眼睛闭上 //
+let stato_dialogo = "libero";
 let frase_attuale = 0;             // quale frase si sta leggendo 正在读第几句 //
 let tasto_e_npc;                   // tasto E sopra la testa quando si è vicini al villager 靠近村民时头上的 E 键 //
 let elementi_dialogo = [];         // tutti i pezzi del riquadro, per mostrarli/nasconderli insieme 对话框的所有部件，一起显示/隐藏 //
@@ -235,7 +256,8 @@ function preload(s) {
     img_edificio = PP.assets.image.load_color(s, "0x968C8C", 120, 120);
     img_acqua_tossica = PP.assets.image.load_color(s, "0x1E3529", 120, 120);  
     img_ossa = PP.assets.image.load_color(s, "0xF2DFB0", 40, 40);  
-    img_casa = PP.assets.image.load_color(s, "0xE36BD6", 120, 120);  
+    img_casa_occhi = PP.assets.sprite.load_spritesheet(s, "./assets/images/casa_npc2.png", 96, 96);
+    img_ritratto_occhi = PP.assets.image.load(s, "./assets/images/ritratto_occhi.png");
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
@@ -319,8 +341,8 @@ function create(s) {
     crea_cartello_comandi(s, img_cartello_abbassati, 8240);   // prima del cartello con la freccia (x 8400) e del primo tubo (colonna 72) 箭头牌（x 8400）和第一根管子（第 72 列）前面 //
     crea_casa_npc(s, COLONNA_VILLAGER);   // prima del villager, così la casa sta dietro di lui 在村民之前创建，房子就在他后面 //
     crea_villager(s, COLONNA_VILLAGER, 4);   // davanti al muro chiaro della casa 站在房子浅色的墙前面 //   
-    crea_casa(s, 140, 3, 1, 2);   
-    crea_casa(s, 141, 2, 4, 3);   
+    crea_casa_occhi(s, COLONNA_CASA_OCCHI);   // prima del personaggio, così sta dietro di lui 在角色之前创建，所以在角色后面 //
+    prepara_npc();
     crea_personaggio(s);
     crea_mappa(s);
     crea_camera(s);
@@ -615,8 +637,39 @@ function aggiorna_ossa(s) {
     }
 }
 
-function crea_casa(s, colonna, riga, larghezza, altezza) {
-    crea_rettangolo(s, img_casa, colonna * QUADRATO, riga * QUADRATO, larghezza * QUADRATO, altezza * QUADRATO);
+// Casa scura del secondo NPC: disegno 96x96 ingrandito 3,75 = 360x360 (3x3 quadrati), appoggiato sul terreno 第二个 NPC 的黑房子：96×96 放大 3.75 倍 = 360×360（3×3 格），立在地面上 //
+function crea_casa_occhi(s, colonna) {
+    casa_occhi = PP.assets.sprite.add(s, img_casa_occhi, colonna * QUADRATO, Y_TERRENO, 0, 1);   // pivot (0, 1) = angolo in basso a sinistra 左下角 //
+    casa_occhi.geometry.scale_x = SCALA_PIXEL;
+    casa_occhi.geometry.scale_y = SCALA_PIXEL;
+    // Fotogrammi: 0 chiusi, 1 a metà, 2 aperti, 3 a metà, 4 chiusi 帧：0 闭着，1 半睁，2 睁开，3 半睁，4 闭着 //
+    PP.assets.sprite.animation_add(casa_occhi, "chiusi", 0, 0, 1, 0);
+    PP.assets.sprite.animation_add(casa_occhi, "apri", 0, 2, 6, 0);     // si aprono e restano aperti 睁开并保持睁开 //
+    PP.assets.sprite.animation_add(casa_occhi, "chiudi", 2, 4, 6, 0);   // il contrario: si chiudono 反过来：闭上 //
+    PP.assets.sprite.animation_play(casa_occhi, "chiusi");
+}
+
+// Le informazioni dei due NPC, così le stesse funzioni del dialogo vanno bene per tutti e due 两个 NPC 的信息，这样同一套对话函数两个都能用 //
+// x, y = il punto a cui ci si deve avvicinare; sprite = chi ha l'animazione degli occhi (null = nessuna) x、y 是要靠近的位置；sprite 是有眼睛动画的那个（null = 没有） //
+function prepara_npc() {
+    npc_villager = {
+        nome: NOME_VILLAGER,
+        frasi: FRASI_VILLAGER,
+        x: villager_npc.geometry.x + QUADRATO / 2,
+        y: villager_npc.geometry.y + QUADRATO / 2,
+        distanza: DISTANZA_DIALOGO,
+        sprite: null,
+        stato: "libero"   // "libero" = si può parlare, "finito" = già parlato "libero" 可以对话，"finito" 已经说过了 //
+    };
+    npc_occhi = {
+        nome: NOME_OCCHI,
+        frasi: FRASI_OCCHI,
+        x: COLONNA_CASA_OCCHI * QUADRATO + 38 * SCALA_PIXEL,   // centro della porta: 38 pixel dal bordo sinistro del disegno 门的中间：离图左边 38 像素 //
+        y: Y_TERRENO - QUADRATO / 2,
+        distanza: 200,
+        sprite: casa_occhi,
+        stato: "libero"
+    };
 }
 
 // tipo: "verde" (bevibile, toglie vita), "tossica" (uccide subito, non bevibile), "oasi" (bevibile, non fa male) //
@@ -902,6 +955,9 @@ function crea_mappa(s) {
     crea_piattaforma_fissa(s, 381, 11, 12);               
     crea_acqua(s,                  134,  5,  3,  1, "verde");      
     crea_blocco(s, img_terreno,    137,  5, 24,  1);      
+    // Terreno solo da vedere (senza fisica) sotto la pozza e sotto questo pezzo di terreno, fino al fondo del livello: 水坑和这段地面下面只用来看的地面（没有碰撞），一直到关卡最底下： //
+    // così con lo zoom del dialogo vicino alla casa scura non si vede il vuoto azzurro 这样在黑房子旁边对话放大镜头时，不会露出下面的蓝色 //
+    crea_superficie(s, img_terreno, 134 * QUADRATO, 6 * QUADRATO, 27 * QUADRATO, 6 * QUADRATO);
 
     crea_blocco(s, img_terreno,    156,  4,  5,  1);      
     crea_blocco(s, img_terreno,    158,  3,  5,  1);      
@@ -971,7 +1027,7 @@ function aggiorna_barra_vita() {
 }
 
 function consuma_acqua(s) {
-    if (stato_dialogo == "aperto" || game_over) {
+    if (stato_dialogo != "libero" || game_over) {
         return;   // mentre si parla o durante il game over l'acqua non scende 对话时或游戏结束画面时水不减少 //
     }
     if (acqua > 0) {
@@ -1302,10 +1358,10 @@ function morte(s) {
     tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
     ripristina_piattaforme_a_tempo();
     finale_mostrato = false;   // si ricomincia: il pensiero finale potrà apparire di nuovo 重新开始：结尾的想法可以再出现 //
-    // Dopo il game over si può parlare di nuovo con il villager (una volta) game over 之后，可以再和村民对话一次 //
-    if (stato_dialogo == "finito") {
-        stato_dialogo = "libero";
-    }
+    // Dopo il game over si può parlare di nuovo con tutti e due gli NPC (una volta) game over 之后，两个 NPC 都可以再对话一次 //
+    npc_villager.stato = "libero";
+    npc_occhi.stato = "libero";
+    PP.assets.sprite.animation_play(casa_occhi, "chiusi");
     riporta_al_punto(s, PUNTI_RIPARTENZA[0]);   // il primo punto = inizio del livello 第一个点 = 关卡开头 //
 }
 
@@ -1412,10 +1468,9 @@ function aggiorna_camera(s) {
         return;
     }
 
-    if (stato_dialogo == "aperto") {
-        // Camera a metà tra personaggio e villager, un po' più in basso (sopra il riquadro) 镜头放在角色和村民中间，并让他们出现在对话框上面 //
-        let x_villager = villager_npc.geometry.x + QUADRATO / 2;
-        let obiettivo_x = -(x_villager - x) / 2;
+    if (stato_dialogo != "libero") {
+        // Camera a metà tra personaggio e NPC, un po' più in basso (sopra il riquadro) 镜头放在角色和 NPC 中间，并让他们出现在对话框上面 //
+        let obiettivo_x = -(npc_attuale.x - x) / 2;
         // i piedi (60 sotto il centro) appaiono a 110 px sotto il centro dello schermo 脚（中心往下 60）出现在屏幕中心往下 110 像素 //
         let obiettivo_y = -A_PERSONAGGIO / 2 + 110 / ZOOM_DIALOGO;
         offset_camera_x = offset_camera_x + (obiettivo_x - offset_camera_x) * 0.1;
@@ -1502,18 +1557,14 @@ function crea_dialogo(s) {
     rettangolo_ui(s, x_riquadro, 520, 1250 - x_riquadro, 180, "0xC8C8C8");   // bordo 边框 //
     rettangolo_ui(s, x_riquadro + 4, 524, 1250 - x_riquadro - 8, 172, "0x000000");   // interno nero 黑色里面 //
 
-    // Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 半身像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
-    let ritratto = PP.assets.image.add(s, img_ritratto, ui_x(20), ui_y(724), 0, 1);
-    ritratto.geometry.scale_x = SCALA_RITRATTO / ZOOM_DIALOGO;
-    ritratto.geometry.scale_y = SCALA_RITRATTO / ZOOM_DIALOGO;
-    ritratto.tile_geometry.scroll_factor_x = 0;
-    ritratto.tile_geometry.scroll_factor_y = 0;
-    elementi_dialogo.push(ritratto);
+    // Un ritratto per ogni NPC: si vede solo quello dell'NPC con cui si parla 每个 NPC 一个头像：只显示正在对话的那个 //
+    npc_villager.ritratto = crea_ritratto(s, img_ritratto, SCALA_RITRATTO);
+    npc_occhi.ritratto = crea_ritratto(s, img_ritratto_occhi, SCALA_RITRATTO_OCCHI);
 
     // Targhetta con il nome, sopra il bordo del riquadro 名字牌，压在框的上边 //
     rettangolo_ui(s, x_riquadro + 70, 480, 190, 50, "0xC8C8C8");
     rettangolo_ui(s, x_riquadro + 74, 484, 182, 42, "0x000000");
-    testo_ui(s, x_riquadro + 165, 490, NOME_VILLAGER, 26, 0.5);
+    testo_nome = testo_ui(s, x_riquadro + 165, 490, NOME_VILLAGER, 26, 0.5);
 
     // Testo della frase 句子的文字 //
     testo_dialogo = testo_ui(s, x_riquadro + 80, 550, FRASI_VILLAGER[0], 28, 0);
@@ -1524,10 +1575,24 @@ function crea_dialogo(s) {
     mostra_dialogo(false);
 }
 
+// Ritratto a sinistra, davanti al riquadro. Il bordo basso va un po' oltre lo schermo (724 > 720), così sotto non resta nessuno spazio 头像放在左边，挡在框前面。底边稍微超出屏幕（724 > 720），下面就不会留空隙 //
+function crea_ritratto(s, immagine, scala) {
+    let ritratto = PP.assets.image.add(s, immagine, ui_x(20), ui_y(724), 0, 1);
+    ritratto.geometry.scale_x = scala / ZOOM_DIALOGO;
+    ritratto.geometry.scale_y = scala / ZOOM_DIALOGO;
+    ritratto.tile_geometry.scroll_factor_x = 0;
+    ritratto.tile_geometry.scroll_factor_y = 0;
+    ritratto.visibility.hidden = true;
+    return ritratto;
+}
+
 function mostra_dialogo(visibile) {
     for (let i = 0; i < elementi_dialogo.length; i++) {
         elementi_dialogo[i].visibility.hidden = !visibile;
     }
+    // Ritratti: si vede solo quello dell'NPC con cui si parla 头像：只显示正在对话的 NPC 的 //
+    npc_villager.ritratto.visibility.hidden = !(visibile && npc_attuale == npc_villager);
+    npc_occhi.ritratto.visibility.hidden = !(visibile && npc_attuale == npc_occhi);
 }
 
 // Nasconde o mostra le barre di acqua e vita (con lo zoom uscirebbero dallo schermo) 隐藏或显示水量条和血量条（放大时它们会跑出屏幕） //
@@ -1540,15 +1605,17 @@ function mostra_barre(visibile) {
     }
 }
 
-function vicino_al_villager() {
-    let dx = Math.abs(personaggio.geometry.x - (villager_npc.geometry.x + QUADRATO / 2));
-    let dy = Math.abs(personaggio.geometry.y - (villager_npc.geometry.y + QUADRATO / 2));
-    return dx < DISTANZA_DIALOGO && dy < QUADRATO && PP.physics.is_on_ground(personaggio) && !accovacciato;
+// Il personaggio è abbastanza vicino a questo NPC per parlare? 角色离这个 NPC 够不够近，能不能对话 //
+function vicino_a(npc) {
+    let dx = Math.abs(personaggio.geometry.x - npc.x);
+    let dy = Math.abs(personaggio.geometry.y - npc.y);
+    return dx < npc.distanza && dy < QUADRATO && PP.physics.is_on_ground(personaggio) && !accovacciato;
 }
 
-function apri_dialogo(s) {
-    stato_dialogo = "aperto";
-    frase_attuale = 0;
+function apri_dialogo(s, npc) {
+    npc_attuale = npc;
+    stato_dialogo = "apertura";
+    tempo_dialogo = 0;   // gli occhi non sono ancora partiti 眼睛动画还没开始 //
     PP.physics.set_velocity_x(personaggio, 0);   // il personaggio si ferma 角色停下来 //
     tasto_e_npc.visibility.hidden = true;
     mostra_barre(false);
@@ -1556,53 +1623,86 @@ function apri_dialogo(s) {
     s.cameras.main.zoomTo(ZOOM_DIALOGO, 400);
 }
 
+// Appare il riquadro con la prima frase 出现对话框和第一句话 //
+function mostra_prima_frase() {
+    stato_dialogo = "aperto";
+    frase_attuale = 0;
+    PP.shapes.text_change(testo_nome, npc_attuale.nome);
+    PP.shapes.text_change(testo_dialogo, npc_attuale.frasi[0]);
+    mostra_dialogo(true);
+}
+
 function chiudi_dialogo(s) {
-    stato_dialogo = "finito";   // non si può più parlare, fino al prossimo game over 之后不能再对话，直到下次 game over //
+    npc_attuale.stato = "finito";   // con questo NPC non si può più parlare, fino al prossimo game over 之后不能再和这个 NPC 对话，直到下次 game over //
+    stato_dialogo = "libero";
     mostra_dialogo(false);
     s.cameras.main.zoomTo(1, 400);   // la camera torna normale 镜头恢复 //
 }
 
 function gestisci_dialogo(s) {
     let zoom = s.cameras.main.zoom;
+    let adesso = PP.timers.get_time(s);
 
     if (stato_dialogo == "libero") {
-        if (vicino_al_villager()) {
+        // Cerca un NPC vicino con cui non si è ancora parlato 找一个附近、还没说过话的 NPC //
+        let npc = null;
+        if (npc_villager.stato == "libero" && vicino_a(npc_villager)) {
+            npc = npc_villager;
+        } else if (npc_occhi.stato == "libero" && vicino_a(npc_occhi)) {
+            npc = npc_occhi;
+        }
+        if (npc != null) {
             // Tasto E sopra la testa del personaggio 角色头上出现 E 键 //
             tasto_e_npc.geometry.x = personaggio.geometry.x;
             tasto_e_npc.geometry.y = personaggio.geometry.y - a_attuale / 2 - 40;
             tasto_e_npc.visibility.hidden = false;
             if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
-                apri_dialogo(s);
+                apri_dialogo(s, npc);
             }
         } else {
             tasto_e_npc.visibility.hidden = true;
         }
+    } else if (stato_dialogo == "apertura") {
+        PP.physics.set_velocity_x(personaggio, 0);
+        // Aspettiamo che lo zoom sia finito 等镜头放大完 //
+        if (zoom >= ZOOM_DIALOGO - 0.01) {
+            if (npc_attuale.sprite == null) {
+                mostra_prima_frase();   // il villager non ha animazione: subito il riquadro 村民没有动画：马上出现对话框 //
+            } else if (tempo_dialogo == 0) {
+                PP.assets.sprite.animation_play(npc_attuale.sprite, "apri");   // gli occhi si aprono 眼睛睁开 //
+                tempo_dialogo = adesso;
+            } else if (adesso - tempo_dialogo > DURATA_OCCHI) {
+                mostra_prima_frase();   // occhi aperti: appare il riquadro 眼睛睁开了：出现对话框 //
+            }
+        }
     } else if (stato_dialogo == "aperto") {
         PP.physics.set_velocity_x(personaggio, 0);
-        if (testo_dialogo.visibility.hidden) {
-            // Il riquadro appare solo quando lo zoom è finito 镜头放大完了，对话框才出现 //
-            if (zoom >= ZOOM_DIALOGO - 0.01) {
-                PP.shapes.text_change(testo_dialogo, FRASI_VILLAGER[0]);
-                mostra_dialogo(true);
+        // La freccetta lampeggia: mezzo secondo sì, mezzo secondo no 小箭头闪烁：半秒显示、半秒隐藏 //
+        freccia_dialogo.visibility.hidden = Math.floor(adesso / 500) % 2 == 0;
+        // Ogni E passa alla frase dopo; dopo l'ultima il dialogo finisce 每按一次 E 到下一句；最后一句之后对话结束 //
+        if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
+            frase_attuale += 1;
+            if (frase_attuale < npc_attuale.frasi.length) {
+                PP.shapes.text_change(testo_dialogo, npc_attuale.frasi[frase_attuale]);
+            } else if (npc_attuale.sprite == null) {
+                chiudi_dialogo(s);
+            } else {
+                // Prima si chiudono gli occhi (l'animazione al contrario), poi la camera torna normale 先闭眼（动画倒过来），然后镜头恢复 //
+                mostra_dialogo(false);
+                PP.assets.sprite.animation_play(npc_attuale.sprite, "chiudi");
+                tempo_dialogo = adesso;
+                stato_dialogo = "chiusura";
             }
-        } else {
-            // La freccetta lampeggia: mezzo secondo sì, mezzo secondo no 小箭头闪烁：半秒显示、半秒隐藏 //
-            freccia_dialogo.visibility.hidden = Math.floor(PP.timers.get_time(s) / 500) % 2 == 0;
-            // Ogni E passa alla frase dopo; dopo l'ultima il dialogo si chiude 每按一次 E 到下一句；最后一句之后关闭对话 //
-            if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
-                frase_attuale += 1;
-                if (frase_attuale >= FRASI_VILLAGER.length) {
-                    chiudi_dialogo(s);
-                } else {
-                    PP.shapes.text_change(testo_dialogo, FRASI_VILLAGER[frase_attuale]);
-                }
-            }
+        }
+    } else if (stato_dialogo == "chiusura") {
+        PP.physics.set_velocity_x(personaggio, 0);
+        if (adesso - tempo_dialogo > DURATA_OCCHI) {
+            chiudi_dialogo(s);
         }
     }
 
     // Dialogo chiuso: le barre tornano quando lo zoom è di nuovo normale 对话结束后：镜头恢复正常，血量条和水量条再出现 //
-    // (vale sia per "finito" sia per "libero", perché dopo il game over si torna a "libero") （"finito" 和 "libero" 都要检查，因为 game over 后会变回 "libero"） //
-    if (stato_dialogo != "aperto" && barra_acqua.visibility.hidden && zoom <= 1.01) {
+    if (stato_dialogo == "libero" && barra_acqua.visibility.hidden && zoom <= 1.01) {
         mostra_barre(true);
     }
 }
@@ -1724,7 +1824,7 @@ function update(s) {
     aggiorna_piattaforme_a_tempo(s);   // piattaforme che sprofondano e spariscono 会下沉、消失的平台 //
     gestisci_dialogo(s);
     // Durante il dialogo il personaggio non si muove 对话时角色不能动 //
-    if (stato_dialogo != "aperto") {
+    if (stato_dialogo == "libero") {
         gestisci_accovacciamento(s);   // prima di tutto: in piedi o accovacciato? 先决定站着还是蹲着 //
         cammina(s);
         salta(s);
