@@ -41,6 +41,7 @@ let ossa_elenco = [];
 // x, y: dove riappare il personaggio (centro del personaggio, appoggiato su un terreno sicuro) 复活的位置（角色中心，站在安全的地面上） //
 const PUNTI_RIPARTENZA = [
     { attiva_da: 0,     x: 180,   y: 540  },   // inizio del livello 关卡开头 //
+    { attiva_da: 1200,  x: 1300,  y: 540  },   // dopo la prima pozza (fine del tutorial dell'acqua) 第一个水坑后面（喝水教学结束的地方） //
     { attiva_da: 2400,  x: 2580,  y: 540  },   // dopo la scala, prima della prima pozza lunga 台阶后面、第一个长水坑前 //
     { attiva_da: 4560,  x: 4980,  y: 540  },   // prima delle piattaforme che si rompono 会碎的平台前 //
     { attiva_da: 9720,  x: 10220, y: 1020 },   // inizio del sotterraneo 地下开头 //
@@ -69,13 +70,20 @@ const TASTO_DX = PP.key_codes.RIGHT;
 const TASTO_SALTO = PP.key_codes.UP;
 const TASTO_E = PP.key_codes.E; 
 const TASTO_GIU = PP.key_codes.DOWN;   // tasto per accovacciarsi 蹲下的键 //
+const TASTO_INVIO = PP.key_codes.ENTER;
+const TASTO_SPAZIO = PP.key_codes.SPACE;
 
 // Acqua 水 //
 const ACQUA_MAX = 100;
 const X_INIZIO_BARRA_ACQUA = 20;
 
-let acqua = ACQUA_MAX;
+// Si parte con poca acqua: la barra si illumina subito e il giocatore capisce che deve bere 一开始水就不多：水条马上会亮起来，玩家就明白要喝水 //
+const ACQUA_INIZIALE = 40;
+// Sotto questa quantità la barra dell'acqua si illumina (lampeggia piano). 50 = metà: c'è ancora tempo per trovare una pozza 水少于这个数时水条会亮起来（慢慢闪）。50 = 一半：还有时间去找水坑 //
+const SOGLIA_ACQUA = 50;
+let acqua = ACQUA_INIZIALE;
 let barra_acqua;
+let luce_acqua;   // copia della barra blu sopra di lei, che la fa diventare più chiara 叠在蓝色水条上面的一份拷贝，用来让它变亮 //
 
 let personaggio;
 let pozze = [];
@@ -94,24 +102,19 @@ let img_tasto_e;
 let img_tasto_sx;
 let img_tasto_dx;
 let img_tasto_su;
-let img_tasto_giu;
 let tasto_sx;
 let tasto_dx;
 let tasto_su;
 let tasto_su_2;   // secondo ↑, per mostrare il doppio salto (↑ ↑) 第二个 ↑，用来表示二段跳（↑ ↑） //
-let tasto_giu;
-let imparato_muoversi = false;   // diventano true quando il giocatore ha usato il tasto: il suggerimento non appare più 玩家用过这个键后变成 true：提示不再出现 //
-let imparato_salto = false;
+// Diventano true quando il giocatore ha usato il tasto: quel tasto non appare più 玩家用过这个键后变成 true：这个键不再出现 //
+let usato_frecce = false;   // ← o → (basta uno dei due: ha capito come camminare) ← 或 →（按了其中一个就算学会走路） //
+let usato_su = false;
 let imparato_doppio_salto = false;
-let imparato_abbassarsi = false;
 // Zone dove appaiono i suggerimenti (in pixel del mondo) 提示出现的范围（世界像素） //
-const X_INIZIO_ZONA_SALTO = 5 * QUADRATO;    // poco prima della prima pozza (colonne 8-9, da x 960) 第一个水坑（第 8～9 列，从 x 960 开始）前面一点 //
-const X_FINE_ZONA_SALTO = 10 * QUADRATO;     // fino alla fine della prima pozza (x 1200) 到第一个水坑结束（x 1200） //
 const X_INIZIO_ZONA_DOPPIO = 13 * QUADRATO;  // sul gradino basso (colonne 13-18), davanti alla parte alta 在低台阶上（第 13～18 列），高的那块前面 //
 const Y_GRADINO = 4 * QUADRATO;              // il bordo alto del gradino basso (y 480) 低台阶的上边（y 480） //
 const X_FINE_ZONA_DOPPIO = 19 * QUADRATO;    // fino alla fine della scala del doppio salto 到二段跳台阶结束 //
-const X_INIZIO_ZONA_GIU = 69 * QUADRATO;     // prima del primo tubo (colonna 72) 第一根管子（第 72 列）前面 //
-const X_FINE_ZONA_GIU = 73 * QUADRATO;
+// (Niente suggerimento per ↓: il giocatore deve capire da solo che sotto al tubo si passa abbassandosi) （↓ 不提示：让玩家自己发现管子下面要蹲着过） //
 let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
 let img_sfondo_inizio;
 let img_cartello_pericolo;   // cartello di pericolo prima dell'acqua tossica 毒水前面的危险警示牌 //
@@ -128,6 +131,9 @@ const SCALA_PIXEL = QUADRATO / 32;   // 120 / 32 = 3,75: stessa grandezza dei pi
 const COLONNA_VILLAGER = 63;   // colonna del villager: la casa si sposta insieme a lui 村民所在的列：房子跟着他一起移动 //
 // ===== Finale 结尾 =====
 const TESTO_FINALE = "Finalmente... acqua pulita.\nForse c'è ancora speranza.";   // pensiero all'oasi (provvisorio) 到绿洲时的想法（临时） //
+// Tutorial: se le vite o l'acqua finiscono prima della scala, niente game over: si riparte dopo la prima pozza 教学：在台阶之前血或水没了，不会 game over，而是从第一个水坑后面重新开始 //
+const X_FINE_TUTORIAL = 13 * QUADRATO;                          // fino all'inizio della scala (x 1560) 到台阶开始的地方（x 1560） //
+const PUNTO_DOPO_PRIMA_POZZA = { x: 10 * QUADRATO + 100, y: 540 };   // sulla riva dopo la prima pozza 第一个水坑后面的岸上 //
 let ha_gia_bevuto = false;   // diventa true dopo la prima bevuta: da lì in poi il tasto E non si mostra più 第一次喝水后变成 true：之后不再显示 E 键 //
 let elementi_popup = [];       // riquadro + testo del messaggio 提示框 + 文字 //
 let testo_popup;
@@ -146,17 +152,17 @@ const DISTANZA_DIALOGO = 180;      // quanto deve essere vicino il personaggio a
 const NOME_VILLAGER = "Villager";
 // Testo provvisorio: ogni elemento è una frase, "\n" va a capo 临时文字：每一项是一句话，"\n" 是换行 //
 const FRASI_VILLAGER = [
-    "Who’s walking on my land?! Get off my property!! You must be crazy coming so close to the industries!",
-    "What do you want? WATER?!?!? There is no water to find here, only chemicals.",
-    "HA! They called me crazy preparing for the end of the world, who’s laughing now? Not them, they’re dead."
+    "Who’s walking on my land?! Get off my\nproperty!! You must be crazy coming so\nclose to the industries!",
+    "What do you want? WATER?!?!? There is\nno water to find here, only chemicals.",
+    "HA! They called me crazy preparing for\nthe end of the world, who’s laughing now?\nNot them, they’re dead."
 ];
 // Secondo NPC: la casa scura in cui si aprono due occhi 第二个 NPC：黑房子，里面会睁开一双眼睛 //
 const COLONNA_CASA_OCCHI = 141;     // colonna dell'angolo sinistro della casa 房子左边在第几列 //
 const NOME_OCCHI = "???";
 const FRASI_OCCHI = [
-    "I’m gonna die, i’m gonna die, no water, i’m gonna die… ",
-    "Stop! Don’t go any further! It’s not safe! I came here with my friend hoping to bring water back to my village and become a hero.",
-    "He died a slow death, I still remember his screams… Stay here, it’s safer. Don’t be a fool, only death waits ahead…"
+    "I’m gonna die, i’m gonna die, no water,\ni’m gonna die… ",
+    "Stop! Don’t go any further! It’s not safe!\nI came here with my friend hoping to bring\nwater back to my village and become a hero.",
+    "He died a slow death, I still remember his\nscreams… Stay here, it’s safer. Don’t be a\nfool, only death waits ahead…"
 ];
 const DURATA_OCCHI = 500;           // aprire o chiudere gli occhi: 3 fotogrammi a 6 al secondo = 0,5 secondi 睁眼或闭眼：3 帧，每秒 6 帧 = 0.5 秒 //
 const SCALA_RITRATTO_OCCHI = 12;    // il ritratto degli occhi 26x20 diventa 312x240 眼睛头像 26×20 放大成 312×240 //
@@ -277,7 +283,6 @@ function preload(s) {
     img_tasto_sx = PP.assets.image.load(s, "./assets/images/tasto_sinistra.png");
     img_tasto_dx = PP.assets.image.load(s, "./assets/images/tasto_destra.png");
     img_tasto_su = PP.assets.image.load(s, "./assets/images/tasto_su.png");
-    img_tasto_giu = PP.assets.image.load(s, "./assets/images/tasto_giu.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
     img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
     // Terreno del deserto: disegni 32x32, nel gioco ingranditi 3,75 volte (= 120) 沙漠地面：32×32 的小图，游戏里放大 3.75 倍（= 120） //
@@ -362,6 +367,7 @@ function create(s) {
     tasto_e_npc = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
     tasto_e_npc.visibility.hidden = true;
     crea_suggerimenti(s);
+    crea_fumetto(s);
     crea_popup(s);       // prima del dialogo e del game over, così loro stanno sopra 在对话框和游戏结束之前创建，它们会盖在上面 //
     crea_dialogo(s);
     crea_game_over(s);   // per ultimo, così sta sopra a tutto (anche al dialogo) 最后创建，这样在所有东西上面（包括对话框） //
@@ -1002,7 +1008,22 @@ function pezzo_hud(s, immagine, x, y) {
 function crea_barra_acqua(s) {
     pezzo_hud(s, img_acqua_vuota, X_INIZIO_BARRA_ACQUA + SCALA_HUD, 20);
     barra_acqua = pezzo_hud(s, img_acqua_hud, X_INIZIO_BARRA_ACQUA + SCALA_HUD, 20);
+    luce_acqua = pezzo_hud(s, img_acqua_hud, X_INIZIO_BARRA_ACQUA + SCALA_HUD, 20);
+    // Fusione "ADD" di Phaser (come le lampade): somma i colori, quindi la barra diventa più luminosa Phaser 的 "ADD" 混合（和灯一样）：颜色相加，水条就会变亮 //
+    luce_acqua.ph_obj.setBlendMode(Phaser.BlendModes.ADD);
+    luce_acqua.visibility.alpha = 0;
     pezzo_hud(s, img_fiala, X_INIZIO_BARRA_ACQUA, 20);
+    aggiorna_barra_acqua();   // subito della lunghezza giusta (si parte con poca acqua) 马上显示正确的长度（一开始水不多） //
+}
+
+// Ogni frame: se l'acqua è poca, la barra si illumina e si spegne piano piano 每一帧：水少的时候，水条慢慢地一亮一暗 //
+function aggiorna_luce_acqua(s) {
+    if (acqua <= SOGLIA_ACQUA) {
+        // Math.sin va da -1 a 1: la luce va da 0 a 0,9, un ciclo ogni 0,6 secondi circa Math.sin 在 -1 到 1 之间：光的强度在 0 到 0.9 之间变化，大约 0.6 秒一轮 //
+        luce_acqua.visibility.alpha = 0.45 + 0.45 * Math.sin(PP.timers.get_time(s) / 100);
+    } else {
+        luce_acqua.visibility.alpha = 0;   // acqua sufficiente: niente luce 水够：不亮 //
+    }
 }
 
 // Cinque cuori: sempre il contorno scuro, sopra il cuore pieno o mezzo 五颗心：深色轮廓一直在，上面盖满心或半颗心 //
@@ -1044,6 +1065,7 @@ function consuma_acqua(s) {
 function aggiorna_barra_acqua() {
     // L'acqua blu si accorcia da destra: larghezza = 5 x (quanta acqua è rimasta) 蓝色的水从右边变短：宽度 = 5 × 剩下的比例 //
     barra_acqua.geometry.scale_x = SCALA_HUD * (acqua / ACQUA_MAX);
+    luce_acqua.geometry.scale_x = barra_acqua.geometry.scale_x;   // la luce è lunga quanto l'acqua 光和水一样长 //
 }
 
 function crea_personaggio(s) {
@@ -1225,6 +1247,7 @@ function cammina(s) {
 
 function gestisci_pozze(s) {
     let vicino_a_una_pozza = false;
+    let fumetto_visibile = false;
     pozza_attuale = null;   // all'inizio di ogni frame: non è in nessuna pozza 每一帧开始时先当作不在水里 //
     let tempo_corrente = PP.timers.get_time(s);
 
@@ -1269,6 +1292,7 @@ function gestisci_pozze(s) {
                 // La E appare solo nella prima pozza e solo finché non ha mai bevuto 只在第一个水坑、而且还没喝过水时显示 E //
                 if (pozza.prima && !ha_gia_bevuto) {
                     tasto_e_sprite.visibility.hidden = false;    // mostra 显示
+                    fumetto_visibile = true;                     // e anche il fumetto 还有对话气泡 //
                 }
             }
 
@@ -1281,6 +1305,7 @@ function gestisci_pozze(s) {
                 if (pozza.tipo == "verde") {
                     vite = Math.max(0, vite - 0.5);   // senza scendere sotto 0 最少扣到 0 //
                     aggiorna_barra_vita();
+                    fai_lampeggiare_vita(s);          // i cuori lampeggiano: si capisce che fa male 爱心闪烁：让人明白喝了会受伤 //
                 }
                 tasto_e_sprite.visibility.hidden = true;     // nascondi 隐藏
             }
@@ -1323,6 +1348,12 @@ function gestisci_pozze(s) {
             finale_mostrato = true;
             mostra_popup(s, TESTO_FINALE, 6000);
         }
+    }
+
+    // Il fumetto si vede solo vicino alla prima pozza, prima di bere, e non durante un dialogo 气泡只在第一个水坑旁边、喝水之前出现，对话时不出现 //
+    mostra_fumetto(fumetto_visibile && stato_dialogo == "libero");
+    if (fumetto_visibile) {
+        sposta_fumetto();
     }
 
     // Se non siamo vicini a nessuna pozza o l'acqua è piena, nasconde il tasto E
@@ -1564,6 +1595,14 @@ function mostra_barre(visibile) {
     }
 }
 
+// È stato premuto uno dei tasti per andare avanti? E, Invio, Spazio o freccia giù 有没有按"继续"的键：E、回车、空格或 ↓ //
+function premuto_avanti(s) {
+    return PP.interactive.kb.is_key_just_down(s, TASTO_E)
+        || PP.interactive.kb.is_key_just_down(s, TASTO_INVIO)
+        || PP.interactive.kb.is_key_just_down(s, TASTO_SPAZIO)
+        || PP.interactive.kb.is_key_just_down(s, TASTO_GIU);
+}
+
 // Il personaggio è abbastanza vicino a questo NPC per parlare? 角色离这个 NPC 够不够近，能不能对话 //
 function vicino_a(npc) {
     let dx = Math.abs(personaggio.geometry.x - npc.x);
@@ -1638,8 +1677,8 @@ function gestisci_dialogo(s) {
         PP.physics.set_velocity_x(personaggio, 0);
         // La freccetta lampeggia: mezzo secondo sì, mezzo secondo no 小箭头闪烁：半秒显示、半秒隐藏 //
         freccia_dialogo.visibility.hidden = Math.floor(adesso / 500) % 2 == 0;
-        // Ogni E passa alla frase dopo; dopo l'ultima il dialogo finisce 每按一次 E 到下一句；最后一句之后对话结束 //
-        if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
+        // Ogni E (o Invio, Spazio, ↓) passa alla frase dopo; dopo l'ultima il dialogo finisce 每按一次 E（或回车、空格、↓）到下一句；最后一句之后对话结束 //
+        if (premuto_avanti(s)) {
             frase_attuale += 1;
             if (frase_attuale < npc_attuale.frasi.length) {
                 PP.shapes.text_change(testo_dialogo, npc_attuale.frasi[frase_attuale]);
@@ -1674,7 +1713,6 @@ function crea_suggerimenti(s) {
     tasto_dx = PP.assets.image.add(s, img_tasto_dx, -500, -500, 0.5, 0.5);
     tasto_su = PP.assets.image.add(s, img_tasto_su, -500, -500, 0.5, 0.5);
     tasto_su_2 = PP.assets.image.add(s, img_tasto_su, -500, -500, 0.5, 0.5);
-    tasto_giu = PP.assets.image.add(s, img_tasto_giu, -500, -500, 0.5, 0.5);
     nascondi_suggerimenti();
 }
 
@@ -1683,15 +1721,15 @@ function nascondi_suggerimenti() {
     tasto_dx.visibility.hidden = true;
     tasto_su.visibility.hidden = true;
     tasto_su_2.visibility.hidden = true;
-    tasto_giu.visibility.hidden = true;
 }
 
-// Mette un tasto sopra la testa; spostamento = quanto più a destra (es. -20 per il tasto sinistro) 把一个键放在头顶；spostamento 是往右挪多少（比如左键 -20） //
-function mostra_tasto(s, tasto, spostamento) {
+// Mette un tasto sopra la testa 把一个键放在头顶 //
+// spostamento = quanto più a destra (es. -34 per il tasto sinistro), alzato = quanto più in alto (es. 34 per la riga sopra) spostamento 是往右挪多少（比如左键 -34），alzato 是往上挪多少（比如上面一排 34） //
+function mostra_tasto(s, tasto, spostamento, alzato) {
     // Su e giù di 3 pixel, piano piano, così si nota di più 慢慢上下浮动 3 像素，更显眼 //
     let onda = Math.sin(PP.timers.get_time(s) / 200) * 3;
     tasto.geometry.x = personaggio.geometry.x + spostamento;
-    tasto.geometry.y = personaggio.geometry.y - a_attuale / 2 - 40 + onda;
+    tasto.geometry.y = personaggio.geometry.y - a_attuale / 2 - 40 - alzato + onda;
     tasto.visibility.hidden = false;
 }
 
@@ -1702,28 +1740,24 @@ function aggiorna_suggerimenti(s) {
     }
     let x = personaggio.geometry.x;
 
-    // 1. All'inizio: ← e → finché non si muove 1. 一开始：显示 ← 和 →，直到玩家开始走 //
-    if (!imparato_muoversi) {
-        if (PP.interactive.kb.is_key_down(s, TASTO_SX) || PP.interactive.kb.is_key_down(s, TASTO_DX)) {
-            imparato_muoversi = true;
-        } else {
-            mostra_tasto(s, tasto_sx, -20);
-            mostra_tasto(s, tasto_dx, 20);
+    // 1. All'inizio: ← ↑ → tutti insieme, messi come sulla tastiera (↑ sopra, ← e → sotto) 1. 一开始：← ↑ → 一起出现，像键盘上那样摆（↑ 在上，← → 在下） //
+    // ← e → spariscono quando cammina, ↑ quando salta. Dopo il tutorial (la scala) non appaiono più 走了以后 ← → 消失，跳了以后 ↑ 消失。过了教学段（台阶）就不再出现 //
+    if (PP.interactive.kb.is_key_down(s, TASTO_SX) || PP.interactive.kb.is_key_down(s, TASTO_DX)) {
+        usato_frecce = true;
+    }
+    if (PP.interactive.kb.is_key_down(s, TASTO_SALTO)) {
+        usato_su = true;
+    }
+    if (x < X_FINE_TUTORIAL) {
+        if (!usato_frecce) {
+            mostra_tasto(s, tasto_sx, -34, 0);
+            mostra_tasto(s, tasto_dx, 34, 0);
+        }
+        if (!usato_su) {
+            mostra_tasto(s, tasto_su, 0, 34);
         }
     }
-
-    // 2. Prima pozza: ↑ per saltare, finché non salta 2. 第一个水坑：显示 ↑ 提示跳，直到玩家跳起来 //
-    if (!imparato_salto && x > X_INIZIO_ZONA_SALTO && x < X_FINE_ZONA_SALTO) {
-        if (salti >= 1) {
-            imparato_salto = true;   // ha saltato: ha imparato 跳了：学会了 //
-        } else if (!tasto_e_sprite.visibility.hidden) {
-            // Sulla riva c'è anche la E: la E va a sinistra e ↑ a destra, così non si sovrappongono 岸边也有 E：E 放左边、↑ 放右边，才不会叠在一起 //
-            tasto_e_sprite.geometry.x = personaggio.geometry.x - 20;
-            mostra_tasto(s, tasto_su, 20);
-        } else {
-            mostra_tasto(s, tasto_su, 0);
-        }
-    }
+    // Se c'è anche la E della prima pozza, la mettiamo in mezzo tra ← e → 如果第一个水坑的 E 也在，就放在 ← 和 → 中间 //
 
     // 3. Sul gradino, davanti alla parte alta: ↑ ↑ per il doppio salto. In aria, dopo il primo salto, resta un ↑: "premi ancora" 3. 高台阶前面：↑ ↑ 提示二段跳。跳起来以后在空中只剩一个 ↑，意思是"再按一次" //
     // Solo quando è salito sul gradino: i piedi sono all'altezza del gradino o più in alto 只有站上低台阶以后：脚在台阶的高度或更高 //
@@ -1732,21 +1766,77 @@ function aggiorna_suggerimenti(s) {
         if (salti >= 2) {
             imparato_doppio_salto = true;   // ha fatto il doppio salto: ha imparato 做了二段跳：学会了 //
         } else if (salti == 1) {
-            mostra_tasto(s, tasto_su, 0);
+            mostra_tasto(s, tasto_su, 0, 0);
         } else {
             tasto_e_sprite.visibility.hidden = true;   // qui la E non serve: si vedrebbe sotto ai due ↑ 这里不需要 E：不然会被两个 ↑ 挡住 //
-            mostra_tasto(s, tasto_su, -20);
-            mostra_tasto(s, tasto_su_2, 20);
+            mostra_tasto(s, tasto_su, -20, 0);
+            mostra_tasto(s, tasto_su_2, 20, 0);
         }
     }
 
-    // 4. Prima del tubo: ↓ finché non si abbassa 4. 管子前面：显示 ↓，直到玩家蹲下 //
-    if (!imparato_abbassarsi && x > X_INIZIO_ZONA_GIU && x < X_FINE_ZONA_GIU) {
-        if (accovacciato) {
-            imparato_abbassarsi = true;
-        } else {
-            mostra_tasto(s, tasto_giu, 0);
-        }
+}
+
+// Nel tutorial: vite e acqua tornano piene e il personaggio riparte dopo la prima pozza 教学里：血和水回满，角色从第一个水坑后面重新开始 //
+function salva_nel_tutorial(s) {
+    vite = VITE_MAX;
+    aggiorna_barra_vita();
+    acqua = ACQUA_MAX;
+    aggiorna_barra_acqua();
+    tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
+    riporta_al_punto(s, PUNTO_DOPO_PRIMA_POZZA);
+}
+
+// ===== Fumetto vicino alla prima pozza 第一个水坑旁边的对话气泡 =====
+// Fa capire che l'acqua serve, ma fa male 让玩家明白：水是需要的，但是会伤害自己 //
+const TESTO_FUMETTO = "I need water...\nbut this water hurts me.";   // provvisorio 临时文字 //
+let elementi_fumetto = [];
+
+function crea_fumetto(s) {
+    // Bordo scuro, interno bianco, e una piccola punta verso il personaggio 深色边框、白色里面，还有一个指向角色的小尖角 //
+    let bordo = PP.shapes.rectangle_add(s, 0, 0, 300, 64, "0x3A2A2A", 1);
+    let interno = PP.shapes.rectangle_add(s, 0, 0, 294, 58, "0xFFFFFF", 1);
+    let punta = PP.shapes.rectangle_add(s, 0, 0, 14, 14, "0xFFFFFF", 1);
+    let testo = PP.shapes.text_styled_add(s, 0, 0, TESTO_FUMETTO, 18, "monospace", "bold", "0x3A2A2A", null, 0.5, 0.5);
+    elementi_fumetto = [bordo, interno, punta, testo];
+    mostra_fumetto(false);
+}
+
+function mostra_fumetto(visibile) {
+    for (let i = 0; i < elementi_fumetto.length; i++) {
+        elementi_fumetto[i].visibility.hidden = !visibile;
+    }
+}
+
+// Il fumetto sta in alto a destra della testa e segue il personaggio 气泡在头的右上方，跟着角色走 //
+function sposta_fumetto() {
+    let cx = personaggio.geometry.x + 190;                    // centro del fumetto 气泡的中心 //
+    let cy = personaggio.geometry.y - a_attuale / 2 - 50;
+    for (let i = 0; i < elementi_fumetto.length; i++) {
+        elementi_fumetto[i].geometry.x = cx;
+        elementi_fumetto[i].geometry.y = cy;
+    }
+    // la punta: a sinistra in basso, verso la testa 尖角：在左下，指向头 //
+    elementi_fumetto[2].geometry.x = cx - 130;
+    elementi_fumetto[2].geometry.y = cy + 32;
+}
+
+// ===== Cuori che lampeggiano quando si beve l'acqua verde 喝绿水时爱心闪烁 =====
+// Così si vede subito che bere fa perdere vita 这样一眼就能看出喝水会掉血 //
+let fine_lampeggio_vita = 0;
+
+function fai_lampeggiare_vita(s) {
+    fine_lampeggio_vita = PP.timers.get_time(s) + 900;   // per 0,9 secondi 闪 0.9 秒 //
+}
+
+function aggiorna_lampeggio_vita(s) {
+    let adesso = PP.timers.get_time(s);
+    let trasparenza = 1;
+    if (adesso < fine_lampeggio_vita && Math.floor(adesso / 120) % 2 == 0) {
+        trasparenza = 0.2;   // un momento quasi invisibile, un momento normale 一会儿几乎看不见，一会儿正常 //
+    }
+    for (let i = 0; i < cuori_vita.length; i++) {
+        cuori_vita[i].pieno.visibility.alpha = trasparenza;
+        cuori_vita[i].mezzo.visibility.alpha = trasparenza;
     }
 }
 
@@ -1793,7 +1883,9 @@ function crea_game_over(s) {
     // Rettangolo nero grande come lo schermo (1280 x 720), il centro è al centro dello schermo 和屏幕一样大的黑色矩形（1280×720），中心在屏幕中心 //
     let sfondo = PP.shapes.rectangle_add(s, 640, 360, 1280, 720, "0x000000", 1);
     let scritta = PP.shapes.text_styled_add(s, 640, 330, "GAME OVER", 72, "monospace", "bold", "0xFFFFFF", null, 0.5, 0.5);
-    elementi_game_over = [sfondo, scritta];
+    let domanda = PP.shapes.text_styled_add(s, 640, 410, "Want to try again?", 28, "monospace", "normal", "0xFFFFFF", null, 0.5, 0.5);
+    let tasto = PP.shapes.text_styled_add(s, 640, 455, "Press E to restart", 22, "monospace", "normal", "0xAAAAAA", null, 0.5, 0.5);
+    elementi_game_over = [sfondo, scritta, domanda, tasto];
     for (let i = 0; i < elementi_game_over.length; i++) {
         // fermi sullo schermo, non si muovono con la camera 固定在屏幕上，不跟着镜头动 //
         elementi_game_over[i].tile_geometry.scroll_factor_x = 0;
@@ -1830,20 +1922,27 @@ function gestisci_game_over(s) {
     PP.physics.set_velocity_y(personaggio, 0);
 
     if (fase_game_over == "focus") {
-        // Dopo 1,5 secondi: schermata nera con GAME OVER. Il gioco finisce qui: non si può ricominciare 1.5 秒后：黑屏显示 GAME OVER。游戏到这里就结束了，不能重新开始 //
+        // Dopo 1,5 secondi: schermata nera con GAME OVER 1.5 秒后：黑屏显示 GAME OVER //
         if (PP.timers.get_time(s) - tempo_game_over > DURATA_FOCUS) {
             fase_game_over = "schermo";
             s.cameras.main.setZoom(1);   // subito normale, così la schermata nera e la scritta sono della misura giusta 马上恢复正常，黑屏和文字才是正确的大小 //
             mostra_game_over(true);
         }
     }
-    // fase "schermo": la schermata nera resta per sempre 阶段 "schermo"：黑屏一直停在那里 //
+    else if (fase_game_over == "schermo") {
+        // Premendo E (o Invio, Spazio) si ricomincia tutto dall'inizio: ricarichiamo la pagina del gioco 按 E（或回车、空格）从头重新开始：重新加载游戏网页 //
+        // (è il modo più sicuro: tutto torna come all'apertura, anche piattaforme, NPC e suggerimenti) （这是最保险的办法：所有东西都回到刚打开时的样子，平台、NPC、提示都一样） //
+        if (premuto_avanti(s)) {
+            window.location.reload();   // funzione del browser, non di PoliPhaser 浏览器自带的功能，不是 PoliPhaser 的 //
+        }
+    }
 }
 
 function update(s) {
     // Durante il game over non si può fare niente: aspettiamo che finisca 游戏结束画面时什么都不能做，等它结束 //
     if (game_over) {
         nascondi_suggerimenti();
+        mostra_fumetto(false);
         gestisci_game_over(s);
         aggiorna_camera(s);   // così la camera arriva già al punto di partenza 这样镜头已经移到出发点 //
         aggiorna_sprite_personaggio(s);
@@ -1851,7 +1950,11 @@ function update(s) {
     }
     // Se le vite o l'acqua sono finite: game over 如果血掉光了，或者水喝光了：游戏结束 //
     if (vite <= 0 || acqua <= 0) {
-        inizia_game_over(s);
+        if (personaggio.geometry.x < X_FINE_TUTORIAL) {
+            salva_nel_tutorial(s);   // ancora nel tutorial: si riparte dopo la prima pozza 还在教学里：从第一个水坑后面重新开始 //
+        } else {
+            inizia_game_over(s);
+        }
         return;
     }
     aggiorna_ossa(s);                  // ossa che sprofondano nell'acqua tossica 会沉进毒水的骨头 //
@@ -1869,6 +1972,8 @@ function update(s) {
     aggiorna_camera(s); 
     aggiorna_sprite_personaggio(s);   // per ultimo: il disegno va dove è finito il personaggio 最后：画面跟到角色最后的位置 //
     aggiorna_suggerimenti(s);         // i tasti seguono la testa del personaggio 方向键跟着角色的头 //
+    aggiorna_lampeggio_vita(s);
+    aggiorna_luce_acqua(s);
 }
 
 function destroy(s) {}
