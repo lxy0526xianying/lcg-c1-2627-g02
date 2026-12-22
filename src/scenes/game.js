@@ -128,17 +128,17 @@ const DISTANZA_DIALOGO = 180;      // quanto deve essere vicino il personaggio a
 const NOME_VILLAGER = "Villager";
 // Testo provvisorio: ogni elemento è una frase, "\n" va a capo 临时文字：每一项是一句话，"\n" 是换行 //
 const FRASI_VILLAGER = [
-    "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
-    "Ut enim ad minim veniam, quis nostrud\nexercitation ullamco laboris nisi ut\naliquip ex ea commodo consequat.",
-    "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
+    "Who’s walking on my land?! Get off my property!! You must be crazy coming so close to the industries!",
+    "What do you want? WATER?!?!? There is no water to find here, only chemicals.",
+    "HA! They called me crazy preparing for the end of the world, who’s laughing now? Not them, they’re dead."
 ];
 // Secondo NPC: la casa scura in cui si aprono due occhi 第二个 NPC：黑房子，里面会睁开一双眼睛 //
 const COLONNA_CASA_OCCHI = 141;     // colonna dell'angolo sinistro della casa 房子左边在第几列 //
 const NOME_OCCHI = "???";
 const FRASI_OCCHI = [
-    "Lorem ipsum dolor sit amet, consectetur\nadipiscing elit, sed do eiusmod tempor\nincididunt ut labore et dolore magna.",
-    "Ut enim ad minim veniam, quis nostrud\nexercitation ullamco laboris nisi ut\naliquip ex ea commodo consequat.",
-    "Duis aute irure dolor in reprehenderit\nin voluptate velit esse cillum dolore."
+    "I’m gonna die, i’m gonna die, no water, i’m gonna die… ",
+    "Stop! Don’t go any further! It’s not safe! I came here with my friend hoping to bring water back to my village and become a hero.",
+    "He died a slow death, I still remember his screams… Stay here, it’s safer. Don’t be a fool, only death waits ahead…"
 ];
 const DURATA_OCCHI = 500;           // aprire o chiudere gli occhi: 3 fotogrammi a 6 al secondo = 0,5 secondi 睁眼或闭眼：3 帧，每秒 6 帧 = 0.5 秒 //
 const SCALA_RITRATTO_OCCHI = 12;    // il ritratto degli occhi 26x20 diventa 312x240 眼睛头像 26×20 放大成 312×240 //
