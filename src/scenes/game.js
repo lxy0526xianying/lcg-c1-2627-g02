@@ -90,13 +90,31 @@ const PROFONDITA_CADUTA = 1100;         // di quanto la camera può scendere sot
 const Y_MORTE_VUOTO = A_LIVELLO + 700;  // più in basso di così: perde una vita 掉到这里以下：掉一条命 //
 
 let img_tasto_e;
+// Tasti freccia che appaiono sopra la testa per insegnare i comandi (tutorial) 教学用：出现在头顶的方向键 //
+let img_tasto_sx;
+let img_tasto_dx;
+let img_tasto_su;
+let img_tasto_giu;
+let tasto_sx;
+let tasto_dx;
+let tasto_su;
+let tasto_su_2;   // secondo ↑, per mostrare il doppio salto (↑ ↑) 第二个 ↑，用来表示二段跳（↑ ↑） //
+let tasto_giu;
+let imparato_muoversi = false;   // diventano true quando il giocatore ha usato il tasto: il suggerimento non appare più 玩家用过这个键后变成 true：提示不再出现 //
+let imparato_salto = false;
+let imparato_doppio_salto = false;
+let imparato_abbassarsi = false;
+// Zone dove appaiono i suggerimenti (in pixel del mondo) 提示出现的范围（世界像素） //
+const X_INIZIO_ZONA_SALTO = 5 * QUADRATO;    // poco prima della prima pozza (colonne 8-9, da x 960) 第一个水坑（第 8～9 列，从 x 960 开始）前面一点 //
+const X_FINE_ZONA_SALTO = 10 * QUADRATO;     // fino alla fine della prima pozza (x 1200) 到第一个水坑结束（x 1200） //
+const X_INIZIO_ZONA_DOPPIO = 13 * QUADRATO;  // sul gradino basso (colonne 13-18), davanti alla parte alta 在低台阶上（第 13～18 列），高的那块前面 //
+const Y_GRADINO = 4 * QUADRATO;              // il bordo alto del gradino basso (y 480) 低台阶的上边（y 480） //
+const X_FINE_ZONA_DOPPIO = 19 * QUADRATO;    // fino alla fine della scala del doppio salto 到二段跳台阶结束 //
+const X_INIZIO_ZONA_GIU = 69 * QUADRATO;     // prima del primo tubo (colonna 72) 第一根管子（第 72 列）前面 //
+const X_FINE_ZONA_GIU = 73 * QUADRATO;
 let img_tubo_dentro;   // colore dell'interno del tubo 管子里面的颜色 //
 let img_sfondo_inizio;
 let img_cartello_pericolo;   // cartello di pericolo prima dell'acqua tossica 毒水前面的危险警示牌 //
-let img_cartello_muoviti;    // cartello "PRESS ← ↑ → TO MOVE" vicino al punto di partenza 出生点旁边「按方向键移动」的提示牌 //
-let img_cartello_bevi;       // cartello "PRESS E TO DRINK" accanto alla prima pozza 第一个水坑旁边「按 E 喝水」的提示牌 //
-let img_cartello_salta;      // cartello "PRESS ↑ TO JUMP" prima della scala 台阶前面「按 ↑ 跳」的提示牌 //
-let img_cartello_abbassati;  // cartello "PRESS ↓ TO CROUCH" prima del primo tubo 第一根管子前面「按 ↓ 蹲」的提示牌 //
 let img_cartello_direzione;  // cartello con la freccia prima del tubo 管子前面的箭头指示牌 //   // sfondo della prima parte del livello 关卡第一段的背景 //
 
 // Sfondo 背景 //
@@ -232,10 +250,6 @@ let elementi_game_over = [];       // sfondo nero e scritte 黑色背景和文�
 function preload(s) {
     img_cartello_pericolo = PP.assets.image.load(s, "./assets/images/dangersign.png");
     img_cartello_direzione = PP.assets.image.load(s, "./assets/images/directionsign.png");
-    img_cartello_muoviti = PP.assets.image.load(s, "./assets/images/cartello_muoviti.png");
-    img_cartello_bevi = PP.assets.image.load(s, "./assets/images/cartello_bevi.png");
-    img_cartello_salta = PP.assets.image.load(s, "./assets/images/cartello_salta.png");
-    img_cartello_abbassati = PP.assets.image.load(s, "./assets/images/cartello_abbassati.png");
     img_sfondo_inizio = PP.assets.image.load(s, "./assets/images/sfondo_inizio.png");
     img_terreno = PP.assets.image.load(s, "./assets/images/testterrano.png");   
     img_verde = PP.assets.image.load_color(s, "0x76B08A", 120, 120);  
@@ -260,6 +274,10 @@ function preload(s) {
     img_ritratto_occhi = PP.assets.image.load(s, "./assets/images/ritratto_occhi.png");
     img_oasi = PP.assets.image.load_color(s, "0xA3EAE2", 120, 120);  
     img_tasto_e = PP.assets.image.load(s, "./assets/images/tasto_e.png");
+    img_tasto_sx = PP.assets.image.load(s, "./assets/images/tasto_sinistra.png");
+    img_tasto_dx = PP.assets.image.load(s, "./assets/images/tasto_destra.png");
+    img_tasto_su = PP.assets.image.load(s, "./assets/images/tasto_su.png");
+    img_tasto_giu = PP.assets.image.load(s, "./assets/images/tasto_giu.png");
     img_casa_npc = PP.assets.image.load(s, "./assets/images/casa_npc_96x96.png");
     img_ritratto = PP.assets.image.load(s, "./assets/images/ritratto_elder.png");
     // Terreno del deserto: disegni 32x32, nel gioco ingranditi 3,75 volte (= 120) 沙漠地面：32×32 的小图，游戏里放大 3.75 倍（= 120） //
@@ -319,14 +337,6 @@ function crea_cartello(s, immagine, colonna, riga) {
     PP.assets.image.add(s, immagine, colonna * QUADRATO, riga * QUADRATO, 0, 0);
 }
 
-// Cartello con i comandi: x = centro, appoggiato sul terreno. Ingrandito 2,5 = 160x160 操作提示牌：x 是中心，立在地面上。放大 2.5 倍 = 160×160 //
-const SCALA_CARTELLI = 2.5;   // più grande = numero più alto 数字越大，牌子越大 //
-function crea_cartello_comandi(s, immagine, x) {
-    let cartello = PP.assets.image.add(s, immagine, x, Y_TERRENO, 0.5, 1);   // pivot (0.5, 1) = in basso al centro 锚点 (0.5, 1) = 底部中间 //
-    cartello.geometry.scale_x = SCALA_CARTELLI;
-    cartello.geometry.scale_y = SCALA_CARTELLI;
-}
-
 function create(s) {
     crea_sfondo(s);   // per primo, così sta dietro a tutto 第一个画，这样它在所有东西后面 //
     crea_muro_sotterraneo(s);   // anche il muro del sotterraneo sta dietro a tutto 地下的墙也在所有东西后面 //
@@ -334,11 +344,6 @@ function create(s) {
     crea_cartello(s, img_cartello_pericolo, 152, 4);
     // Cartello con la freccia prima del tubo: indica di andare avanti (abbassandosi) 管子前面的箭头牌：提示往前走（蹲下钻过去） //
     crea_cartello(s, img_cartello_direzione, 70, 4);
-    // Cartelli con i comandi (disegni 64x64): il palo appoggiato a terra 操作提示牌（64×64 的图）：柱子立在地上 //
-    crea_cartello_comandi(s, img_cartello_muoviti, 420);   // vicino al punto di partenza 出生点旁边 //
-    crea_cartello_comandi(s, img_cartello_bevi, 760);      // prima della prima pozza (colonne 8-9, da x 960) 第一个水坑前面（第 8～9 列，从 x 960 开始） //
-    crea_cartello_comandi(s, img_cartello_salta, 1380);    // dopo la prima pozza, prima della scala (colonna 13, da x 1560) 第一个水坑后面、台阶前面（第 13 列，从 x 1560 开始） //
-    crea_cartello_comandi(s, img_cartello_abbassati, 8240);   // prima del cartello con la freccia (x 8400) e del primo tubo (colonna 72) 箭头牌（x 8400）和第一根管子（第 72 列）前面 //
     crea_casa_npc(s, COLONNA_VILLAGER);   // prima del villager, così la casa sta dietro di lui 在村民之前创建，房子就在他后面 //
     crea_villager(s, COLONNA_VILLAGER, 4);   // davanti al muro chiaro della casa 站在房子浅色的墙前面 //   
     crea_casa_occhi(s, COLONNA_CASA_OCCHI);   // prima del personaggio, così sta dietro di lui 在角色之前创建，所以在角色后面 //
@@ -356,6 +361,7 @@ function create(s) {
     // Tasto E per parlare con il villager (separato da quello dell'acqua) 和村民对话用的 E 键（和喝水的分开） //
     tasto_e_npc = PP.assets.image.add(s, img_tasto_e, -500, -500, 0.5, 0.5);
     tasto_e_npc.visibility.hidden = true;
+    crea_suggerimenti(s);
     crea_popup(s);       // prima del dialogo e del game over, così loro stanno sopra 在对话框和游戏结束之前创建，它们会盖在上面 //
     crea_dialogo(s);
     crea_game_over(s);   // per ultimo, così sta sopra a tutto (anche al dialogo) 最后创建，这样在所有东西上面（包括对话框） //
@@ -445,7 +451,6 @@ function crea_piattaforma_a_tempo(s, colonna, riga, larghezza) {
     piattaforma.stato = "ferma";
     piattaforma.x_iniziale = piattaforma.geometry.x;   // posizione di partenza, per farla tremare 原来的位置，抖动时要用 //
     piattaforma.tempo_inizio = 0;   // quando è iniziato lo stato attuale 当前状态开始的时间 //
-    piattaforma.scena = s;          // serve per rimettere la collisione quando si ricomincia 从头开始时要用它把碰撞加回来 //
     piattaforme_a_tempo.push(piattaforma);
 }
 
@@ -1348,52 +1353,6 @@ function ripartenza(s, motivo) {
     riporta_al_punto(s);
 }
 
-// Game over (vite o acqua finite): vite e acqua tornano piene e si riparte dall'inizio del livello 游戏结束（血或水没了）：血和水回满，从关卡开头重新开始 //
-function morte(s) {
-    console.log("Game over! Ricominci dall'inizio.");
-    vite = VITE_MAX;
-    aggiorna_barra_vita();
-    acqua = ACQUA_MAX;
-    aggiorna_barra_acqua();
-    tempo_ultimo_danno = PP.timers.get_time(s);   // così non perde subito un'altra vita 这样不会马上又扣一条命 //
-    ripristina_piattaforme_a_tempo();
-    finale_mostrato = false;   // si ricomincia: il pensiero finale potrà apparire di nuovo 重新开始：结尾的想法可以再出现 //
-    // Dopo il game over si può parlare di nuovo con tutti e due gli NPC (una volta) game over 之后，两个 NPC 都可以再对话一次 //
-    npc_villager.stato = "libero";
-    npc_occhi.stato = "libero";
-    PP.assets.sprite.animation_play(casa_occhi, "chiusi");
-    riporta_al_punto(s, PUNTI_RIPARTENZA[0]);   // il primo punto = inizio del livello 第一个点 = 关卡开头 //
-}
-
-// Le piattaforme che si sono rotte ricompaiono (serve quando si ricomincia dall'inizio) 碎掉的平台重新出现（从头开始时要用） //
-function ripristina_piattaforme_a_tempo() {
-    for (let i = 0; i < piattaforme_a_tempo.length; i++) {
-        let p = piattaforme_a_tempo[i];
-        if (p.stato == "ferma") {
-            continue;   // è ancora intera: non c'è niente da fare 还是完整的：不用管 //
-        }
-        // Se i pezzi stavano ancora cadendo, li togliamo 如果碎块还在掉，先删掉 //
-        if (p.pezzi) {
-            for (let k = 0; k < p.pezzi.length; k++) {
-                PP.assets.destroy(p.pezzi[k]);
-            }
-            p.pezzi = [];
-        }
-        // Era già rotta: rimettiamo la parte solida 已经碎了：把碰撞加回来 //
-        if (p.stato == "rotta" || p.stato == "sparita") {
-            p.collider = PP.physics.add_collider(p.scena, personaggio, p);
-        }
-        p.geometry.x = p.x_iniziale;
-        if (p.disegno) {
-            p.disegno.geometry.x = p.x_iniziale;
-            p.disegno.visibility.hidden = false;   // tubo: si vede il disegno 水管：显示图片 //
-        } else {
-            p.visibility.hidden = false;           // piattaforma normale 普通平台 //
-        }
-        p.stato = "ferma";
-    }
-}
-
 // Sposta il personaggio sull'ultimo punto di ripartenza (senza togliere vite) 把角色送回最近的复活点（不扣命） //
 // punto: se non lo diamo, si usa quello più vicino a dove è morto 如果没给 punto，就用离死掉位置最近的那个 //
 function riporta_al_punto(s, punto) {
@@ -1633,7 +1592,7 @@ function mostra_prima_frase() {
 }
 
 function chiudi_dialogo(s) {
-    npc_attuale.stato = "finito";   // con questo NPC non si può più parlare, fino al prossimo game over 之后不能再和这个 NPC 对话，直到下次 game over //
+    npc_attuale.stato = "finito";   // con questo NPC non si può più parlare 之后不能再和这个 NPC 对话 //
     stato_dialogo = "libero";
     mostra_dialogo(false);
     s.cameras.main.zoomTo(1, 400);   // la camera torna normale 镜头恢复 //
@@ -1707,6 +1666,90 @@ function gestisci_dialogo(s) {
     }
 }
 
+// ===== Suggerimenti dei tasti (tutorial) 方向键提示（教学） =====
+// Come la E: un tasto appare sopra la testa dove serve, e sparisce quando il giocatore lo usa 和 E 一样：需要的时候头上出现按键，玩家按了就消失 //
+
+function crea_suggerimenti(s) {
+    tasto_sx = PP.assets.image.add(s, img_tasto_sx, -500, -500, 0.5, 0.5);
+    tasto_dx = PP.assets.image.add(s, img_tasto_dx, -500, -500, 0.5, 0.5);
+    tasto_su = PP.assets.image.add(s, img_tasto_su, -500, -500, 0.5, 0.5);
+    tasto_su_2 = PP.assets.image.add(s, img_tasto_su, -500, -500, 0.5, 0.5);
+    tasto_giu = PP.assets.image.add(s, img_tasto_giu, -500, -500, 0.5, 0.5);
+    nascondi_suggerimenti();
+}
+
+function nascondi_suggerimenti() {
+    tasto_sx.visibility.hidden = true;
+    tasto_dx.visibility.hidden = true;
+    tasto_su.visibility.hidden = true;
+    tasto_su_2.visibility.hidden = true;
+    tasto_giu.visibility.hidden = true;
+}
+
+// Mette un tasto sopra la testa; spostamento = quanto più a destra (es. -20 per il tasto sinistro) 把一个键放在头顶；spostamento 是往右挪多少（比如左键 -20） //
+function mostra_tasto(s, tasto, spostamento) {
+    // Su e giù di 3 pixel, piano piano, così si nota di più 慢慢上下浮动 3 像素，更显眼 //
+    let onda = Math.sin(PP.timers.get_time(s) / 200) * 3;
+    tasto.geometry.x = personaggio.geometry.x + spostamento;
+    tasto.geometry.y = personaggio.geometry.y - a_attuale / 2 - 40 + onda;
+    tasto.visibility.hidden = false;
+}
+
+function aggiorna_suggerimenti(s) {
+    nascondi_suggerimenti();   // prima nascondiamo tutto, poi mostriamo solo quello che serve 先全部隐藏，再只显示需要的 //
+    if (stato_dialogo != "libero") {
+        return;   // durante il dialogo nessun suggerimento 对话时不显示提示 //
+    }
+    let x = personaggio.geometry.x;
+
+    // 1. All'inizio: ← e → finché non si muove 1. 一开始：显示 ← 和 →，直到玩家开始走 //
+    if (!imparato_muoversi) {
+        if (PP.interactive.kb.is_key_down(s, TASTO_SX) || PP.interactive.kb.is_key_down(s, TASTO_DX)) {
+            imparato_muoversi = true;
+        } else {
+            mostra_tasto(s, tasto_sx, -20);
+            mostra_tasto(s, tasto_dx, 20);
+        }
+    }
+
+    // 2. Prima pozza: ↑ per saltare, finché non salta 2. 第一个水坑：显示 ↑ 提示跳，直到玩家跳起来 //
+    if (!imparato_salto && x > X_INIZIO_ZONA_SALTO && x < X_FINE_ZONA_SALTO) {
+        if (salti >= 1) {
+            imparato_salto = true;   // ha saltato: ha imparato 跳了：学会了 //
+        } else if (!tasto_e_sprite.visibility.hidden) {
+            // Sulla riva c'è anche la E: la E va a sinistra e ↑ a destra, così non si sovrappongono 岸边也有 E：E 放左边、↑ 放右边，才不会叠在一起 //
+            tasto_e_sprite.geometry.x = personaggio.geometry.x - 20;
+            mostra_tasto(s, tasto_su, 20);
+        } else {
+            mostra_tasto(s, tasto_su, 0);
+        }
+    }
+
+    // 3. Sul gradino, davanti alla parte alta: ↑ ↑ per il doppio salto. In aria, dopo il primo salto, resta un ↑: "premi ancora" 3. 高台阶前面：↑ ↑ 提示二段跳。跳起来以后在空中只剩一个 ↑，意思是"再按一次" //
+    // Solo quando è salito sul gradino: i piedi sono all'altezza del gradino o più in alto 只有站上低台阶以后：脚在台阶的高度或更高 //
+    let sul_gradino = personaggio.geometry.y + a_attuale / 2 <= Y_GRADINO + 5;
+    if (!imparato_doppio_salto && sul_gradino && x > X_INIZIO_ZONA_DOPPIO && x < X_FINE_ZONA_DOPPIO) {
+        if (salti >= 2) {
+            imparato_doppio_salto = true;   // ha fatto il doppio salto: ha imparato 做了二段跳：学会了 //
+        } else if (salti == 1) {
+            mostra_tasto(s, tasto_su, 0);
+        } else {
+            tasto_e_sprite.visibility.hidden = true;   // qui la E non serve: si vedrebbe sotto ai due ↑ 这里不需要 E：不然会被两个 ↑ 挡住 //
+            mostra_tasto(s, tasto_su, -20);
+            mostra_tasto(s, tasto_su_2, 20);
+        }
+    }
+
+    // 4. Prima del tubo: ↓ finché non si abbassa 4. 管子前面：显示 ↓，直到玩家蹲下 //
+    if (!imparato_abbassarsi && x > X_INIZIO_ZONA_GIU && x < X_FINE_ZONA_GIU) {
+        if (accovacciato) {
+            imparato_abbassarsi = true;
+        } else {
+            mostra_tasto(s, tasto_giu, 0);
+        }
+    }
+}
+
 // ===== Messaggio (popup) 提示框 =====
 
 // Riquadro nero in alto, fermo sullo schermo. Da x 320 a 1180, così non copre le barre a sinistra 上方的黑色框，固定在屏幕上。从 x 320 到 1180，不会挡住左边的血量条和水量条 //
@@ -1750,8 +1793,7 @@ function crea_game_over(s) {
     // Rettangolo nero grande come lo schermo (1280 x 720), il centro è al centro dello schermo 和屏幕一样大的黑色矩形（1280×720），中心在屏幕中心 //
     let sfondo = PP.shapes.rectangle_add(s, 640, 360, 1280, 720, "0x000000", 1);
     let scritta = PP.shapes.text_styled_add(s, 640, 330, "GAME OVER", 72, "monospace", "bold", "0xFFFFFF", null, 0.5, 0.5);
-    let sotto = PP.shapes.text_styled_add(s, 640, 410, "Premi E per riprovare", 24, "monospace", "normal", "0xFFFFFF", null, 0.5, 0.5);
-    elementi_game_over = [sfondo, scritta, sotto];
+    elementi_game_over = [sfondo, scritta];
     for (let i = 0; i < elementi_game_over.length; i++) {
         // fermi sullo schermo, non si muovono con la camera 固定在屏幕上，不跟着镜头动 //
         elementi_game_over[i].tile_geometry.scroll_factor_x = 0;
@@ -1766,7 +1808,7 @@ function mostra_game_over(visibile) {
     }
 }
 
-// Le vite sono finite: prima la camera si avvicina al personaggio, che resta fermo 血掉光了：先让镜头拉近角色，角色停住不动 //
+// Le vite o l'acqua sono finite: prima la camera si avvicina al personaggio, che resta fermo, poi GAME OVER per sempre 血或水没了：先让镜头拉近角色，角色停住不动，然后一直显示 GAME OVER //
 function inizia_game_over(s) {
     game_over = true;
     nascondi_popup();
@@ -1788,28 +1830,20 @@ function gestisci_game_over(s) {
     PP.physics.set_velocity_y(personaggio, 0);
 
     if (fase_game_over == "focus") {
-        // Dopo 1,5 secondi: schermata nera. Dietro, il personaggio torna all'inizio 1.5 秒后：黑屏。黑屏后面，角色回到开头 //
+        // Dopo 1,5 secondi: schermata nera con GAME OVER. Il gioco finisce qui: non si può ricominciare 1.5 秒后：黑屏显示 GAME OVER。游戏到这里就结束了，不能重新开始 //
         if (PP.timers.get_time(s) - tempo_game_over > DURATA_FOCUS) {
             fase_game_over = "schermo";
-            s.cameras.main.setZoom(1);   // subito normale, così la schermata nera e le scritte sono della misura giusta 马上恢复正常，黑屏和文字才是正确的大小 //
-            morte(s);                    // vite e acqua piene, torna all'inizio del livello 血和水回满，回到关卡开头 //
+            s.cameras.main.setZoom(1);   // subito normale, così la schermata nera e la scritta sono della misura giusta 马上恢复正常，黑屏和文字才是正确的大小 //
             mostra_game_over(true);
         }
-    } else if (fase_game_over == "schermo") {
-        // Si riparte solo quando il giocatore preme E 玩家按 E 才重新开始 //
-        if (PP.interactive.kb.is_key_just_down(s, TASTO_E)) {
-            game_over = false;
-            fase_game_over = "";
-            mostra_game_over(false);
-            mostra_barre(true);
-            PP.physics.set_allow_gravity(personaggio, true);
-        }
     }
+    // fase "schermo": la schermata nera resta per sempre 阶段 "schermo"：黑屏一直停在那里 //
 }
 
 function update(s) {
     // Durante il game over non si può fare niente: aspettiamo che finisca 游戏结束画面时什么都不能做，等它结束 //
     if (game_over) {
+        nascondi_suggerimenti();
         gestisci_game_over(s);
         aggiorna_camera(s);   // così la camera arriva già al punto di partenza 这样镜头已经移到出发点 //
         aggiorna_sprite_personaggio(s);
@@ -1834,6 +1868,7 @@ function update(s) {
     gestisci_caduta_vuoto(s);
     aggiorna_camera(s); 
     aggiorna_sprite_personaggio(s);   // per ultimo: il disegno va dove è finito il personaggio 最后：画面跟到角色最后的位置 //
+    aggiorna_suggerimenti(s);         // i tasti seguono la testa del personaggio 方向键跟着角色的头 //
 }
 
 function destroy(s) {}
